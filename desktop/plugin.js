@@ -14696,12 +14696,13 @@ function withMotion(layout2, res) {
     const bots = res.bots;
     const seats = [];
     const mine = /* @__PURE__ */ new Set();
+    const atDesk = /* @__PURE__ */ new Set();
     for (const s of layout2.lounge.seats) {
       const p = bots.get(s.agent.name);
       mine.add(s.agent.name);
       if (!p) continue;
       if (p.at === "desk") {
-        seats.push(s);
+        if (!p.walking) atDesk.add(s.agent.name);
         continue;
       }
       if (p.walking) {
@@ -14719,6 +14720,16 @@ function withMotion(layout2, res) {
         if (p && p.walking && p.to === "desk") {
           touched = true;
           return { ...s, agent: null, away: true, walkingBack: s.owner };
+        }
+        if (!s.agent && s.owner && atDesk.has(s.owner.name)) {
+          touched = true;
+          return { ...s, agent: s.owner, away: false };
+        }
+        if (s.agent && p && p.at === "lounge") {
+          const sp = layout2.lounge.spots.find((x) => x.id === (p.walking ? p.to : p.spot));
+          if (sp) seats.push(p.walking ? { spot: sp.id, agent: s.agent, kind: sp.kind, ...spotPoint(sp), hall: false, walking: true, pose: "walk" } : { spot: sp.id, agent: s.agent, kind: sp.kind, x: p.x, y: p.y, z: p.z, facing: p.facing, seat: p.seat, hall: false, pose: p.pose, sleeping: p.sleeping });
+          touched = true;
+          return { ...s, agent: null, away: true };
         }
         return s;
       });

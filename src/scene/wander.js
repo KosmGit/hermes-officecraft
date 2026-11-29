@@ -741,11 +741,14 @@ export function withMotion(layout, res) {
     const bots = res.bots
     const seats = []
     const mine = new Set()
+    // the planner steps on the ticks, the layout follows the facts at once: between the two a bot may be in the room by the facts and still at
+    // its desk for the planner (or the reverse). It is drawn where the planner has it, and walks from there at the next step.
+    const atDesk = new Set()
     for (const s of layout.lounge.seats) {
       const p = bots.get(s.agent.name)
       mine.add(s.agent.name)
       if (!p) continue
-      if (p.at === 'desk') { seats.push(s); continue }   // gone to its desk: not in the room (waiting for a place to come back to: on the one it had)
+      if (p.at === 'desk') { if (!p.walking) atDesk.add(s.agent.name); continue }   // at its desk, or on its way there (drawn as a walker below)
       if (p.walking) { const sp = p.to === 'desk' ? null : layout.lounge.spots.find(x => x.id === p.to); seats.push({ ...s, ...(sp ? { spot: sp.id, kind: sp.kind, x: sp.x, y: sp.y, z: sp.z, facing: sp.facing, seat: sp.seat } : {}), walking: true, pose: 'walk' }); continue }
       const sp = layout.lounge.spots.find(x => x.id === p.spot)
       seats.push({ ...s, spot: p.spot, kind: sp ? sp.kind : s.kind, x: p.x, y: p.y, z: p.z, facing: p.facing, seat: p.seat, pose: p.pose, sleeping: p.sleeping })
@@ -756,6 +759,13 @@ export function withMotion(layout, res) {
       const ps = pod.seats.map(s => {
         const p = s.owner ? bots.get(s.owner.name) : null
         if (p && p.walking && p.to === 'desk') { touched = true; return { ...s, agent: null, away: true, walkingBack: s.owner } }
+        if (!s.agent && s.owner && atDesk.has(s.owner.name)) { touched = true; return { ...s, agent: s.owner, away: false } }
+        if (s.agent && p && p.at === 'lounge') {
+          const sp = layout.lounge.spots.find(x => x.id === (p.walking ? p.to : p.spot))
+          if (sp) seats.push(p.walking ? { spot: sp.id, agent: s.agent, kind: sp.kind, ...spotPoint(sp), hall: false, walking: true, pose: 'walk' } : { spot: sp.id, agent: s.agent, kind: sp.kind, x: p.x, y: p.y, z: p.z, facing: p.facing, seat: p.seat, hall: false, pose: p.pose, sleeping: p.sleeping })
+          touched = true
+          return { ...s, agent: null, away: true }
+        }
         return s
       })
       return touched ? { ...pod, seats: ps } : pod

@@ -7,6 +7,7 @@ import { test } from 'node:test'
 
 import { DECOR_OFF, anchors, layoutScene, project, spriteBoxes, toSceneModel } from '../../src/scene/index.js'
 import { carryOver, geometrySig, roomStep } from '../../src/scene/room.js'
+import { BLOCK_MS } from '../../src/scene/wander.js'
 
 const NOW = 1_800_000_000_000
 const BOARDS = ['alpha', 'beta', 'gamma']
@@ -349,4 +350,41 @@ test('opening a window costs one block of steps: well under 50 ms at 30 bots', (
   times.sort((a, b) => a - b)
   console.log(`# opening a window at 30 bots: median ${times[4].toFixed(1)} ms, worst ${times[8].toFixed(1)} ms`)
   assert.ok(times[4] < 50, `${times[4]} ms`)
+})
+
+// ---------- what is drawn is where the planner has the bot, also at the instant a presence changes ----------
+
+/** Where each bot is drawn on the room as it stands (withMotion): its desk, its place of the room, or walking; `twice` when drawn on two places. */
+function drawnOf(eff) {
+  const out = new Map()
+  const put = (name, v) => { if (out.has(name)) out.get(name).twice = true; else out.set(name, v) }
+  for (const p of eff.pods) for (const s of p.seats) if (s.agent) put(s.agent.name, { x: s.x, y: s.y, how: 'desk' })
+  for (const s of eff.lounge.seats) if (!s.walking) put(s.agent.name, { x: s.x, y: s.y, how: 'room' })
+  for (const w of eff.walkers || []) put(w.name, { x: w.x, y: w.y, how: 'walk' })
+  return out
+}
+
+test('a presence that changes between two steps of the planner: the bot is drawn where the planner has it, then walks; never drawn ahead at its goal', () => {
+  for (const [name, from, to, before, after] of [['bot01', 'idle', 'working', 'room', 'desk'], ['bot00', 'working', 'idle', 'desk', 'room']]) {
+    const state = i => (i === Number(name.slice(3)) ? from : MIX[i % MIX.length])
+    const agents = botsOf(13, state)
+    const a = sceneOf(agents, NOW)
+    const T = NOW - (NOW % BLOCK_MS) + 2_100   // 2.1 s into a time block: nobody is out on a visit yet
+    let out = roomStep(null, { agents: a.model.agents, layout: a.layout, nowMs: T })
+    out = roomStep(out.state, { agents: a.model.agents, layout: a.layout, nowMs: T + 1_000 })
+    const was = drawnOf(out.eff).get(name)
+    assert.equal(was.how, before)
+    // the card changes 500 ms later, in the same tick: the page builds the layout again and asks the room at once
+    const b = sceneOf(agents.map(x => (x.name === name ? { ...x, state: to } : x)), T + 1_500)
+    const now = roomStep(out.state, { agents: b.model.agents, layout: b.layout, nowMs: T + 1_500 })
+    const p = now.res.bots.get(name)
+    const d = drawnOf(now.eff).get(name)
+    assert.equal(d.twice, undefined, 'drawn once')
+    assert.ok(Math.hypot(d.x - p.x, d.y - p.y) < 1e-9 && Math.hypot(d.x - was.x, d.y - was.y) < 1e-9, `${name} is drawn where it was (${was.how}), not at its goal (${d.how})`)
+    // at the next step it walks, from there
+    const next = roomStep(now.state, { agents: b.model.agents, layout: b.layout, nowMs: T + 2_200 })
+    const q = next.res.bots.get(name)
+    assert.equal(q.walking, true, `${name} walks to its ${after}`)
+    assert.ok(Math.hypot(q.x - was.x, q.y - was.y) < 3, 'from where it was drawn')
+  }
 })
