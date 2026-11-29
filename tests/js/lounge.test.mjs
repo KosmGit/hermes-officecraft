@@ -238,6 +238,22 @@ test('an empty desk is dark: the screen of a bot that left is off, its floor rin
   assert.ok(blue(rest) < blue(work), `lit blue ${blue(rest)} < ${blue(work)}`)
 })
 
+test('an empty desk shows nothing of its bot: no lit screen, no glow at night, whatever its state; its chair stands back from the desk', () => {
+  const o = team(4, { boards: ['alpha'], states: ['idle'], homeless: 99 })
+  const model = modelOf(o, { night: true })
+  const layout = layoutScene(model)
+  const away = layout.pods[0].seats.filter(s => s.away)
+  assert.equal(away.length, 4)
+  assert.deepEqual(away.map(s => s.row).sort(), [0, 0, 1, 1], 'both rows: the front row faces the viewer with its screens')
+  const render = l => { const b = buildBase(l, model); return Buffer.concat([Buffer.from(b.d), Buffer.from(drawScene(l, b, model, 0).d)]) }
+  const withSeats = patch => ({ ...layout, pods: layout.pods.map(p => ({ ...p, seats: p.seats.map(s => (s.away ? { ...s, ...patch(s) } : s)) })) })
+  const plain = render(layout)
+  // the same desks, their owners in a lit state (a decision waits: an amber screen and an amber glow at a desk in use)
+  assert.ok(render(withSeats(s => ({ owner: { ...s.owner, state: 'waiting' } }))).equals(plain), 'the screens stay off and unlit')
+  // the same desks with the chairs in place: the drawing differs, the chairs of an empty desk are pushed back
+  assert.ok(!render(withSeats(() => ({ away: false }))).equals(plain), 'the chairs are pushed back')
+})
+
 /* ---------- labels, list, filter ---------- */
 
 const chip = name => ({ w: Math.ceil(7 + 5 + 5 + name.length * 6.5 + 4), h: 20 })
