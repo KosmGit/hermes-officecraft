@@ -1,12 +1,10 @@
 import { formatSpan, waitSign } from '../core/hud.js'
 import { outfitSource } from '../core/llm.js'
-import { boardsKnown, inspectorOf, modelLines, untitledKey } from '../core/panel.js'
-import { modelOf } from '../core/models.js'
+import { boardsKnown, inspectorOf, untitledKey } from '../core/panel.js'
 import { queueView, waitsOn } from '../core/queue.js'
 import { queueLines, waitedLine } from '../core/queueText.js'
 import { roleOf } from '../scene/index.js'
 import { Icon } from './icons.jsx'
-import { PixelBadge } from './PixelBadge.jsx'
 import { Portrait } from './Portrait.jsx'
 import { ProjectChip, useProjectStyle } from './ProjectChip.jsx'
 import { StateIcon } from './StateIcon.jsx'
@@ -17,18 +15,18 @@ import { WhyButton } from './Why.jsx'
 const FLEX = { display: 'flex', flexWrap: 'wrap', gap: '2px 8px', alignItems: 'center' }
 const QUIET = { display: 'inline-flex', alignItems: 'center', gap: 4, color: 'color-mix(in oklab, var(--ui-orange, var(--ui-accent)) 50%, var(--foreground))' }
 
-/** One running card of the list: its project, code, time, a pinned model, a silent mark (what and since when); the title on its own line. */
+/** One running card of the list: its project, code, time, a silent mark (what and since when); the title on its own line, then the model it is assigned, whole, in plain text. */
 function CardRow({ c, nowMs, t }) {
   return (
-    <span data-insp-card data-quiet={c.silentMs ? '' : undefined} data-pin={c.pin ? '' : undefined} style={{ display: 'flex', flexDirection: 'column', gap: 1, minWidth: 0 }}>
+    <span data-insp-card data-quiet={c.silentMs ? '' : undefined} style={{ display: 'flex', flexDirection: 'column', gap: 1, minWidth: 0 }}>
       <span style={FLEX}>
         <ProjectChip slug={c.board} />
         <b className="ux-mono">{c.code}</b>
         {c.startedMs ? <span style={{ color: 'var(--ui-text-tertiary)' }}>{formatSpan(nowMs - c.startedMs)}</span> : null}
-        {c.pin ? <span title={t('insp.modelCard', c.pin)} style={{ display: 'inline-flex' }}><PixelBadge size={10} /><span className="ux-vh">{t('insp.modelCard', c.pin)}</span></span> : null}
         {c.silentMs ? <span style={QUIET} data-insp-quiet><StateIcon state="stale" /><span>{t('insp.quietFor', formatSpan(c.silentMs))}</span></span> : null}
       </span>
       {c.title && c.title !== c.code ? <span className="one">{c.title}</span> : null}
+      <small className="ux-mono ux-mv" data-insp-card-model>{c.model || '—'}</small>
     </span>
   )
 }
@@ -117,9 +115,7 @@ export function AgentTab({ office, agent, sceneAgent, sceneBy, history, nowMs, o
   if (!agent) return <Roster office={office} sceneBy={sceneBy} project={project} selected={null} onPick={onPick} t={t} />
   const dressed = roleOf(sceneAgent || agent)
   const outfit = outfitSource(dressed.why)   // the outfit the model chose says so, with its source (a manual or rule-based one says nothing new)
-  const models = modelOf(agent)
-  const i = inspectorOf(agent, { nowMs, history, models, roleId: dressed.role, grade })
-  const ml = modelLines(i.model, i.current?.code ?? '')
+  const i = inspectorOf(agent, { nowMs, history, roleId: dressed.role, grade })
   // the queue: who this bot's card waits for and what is at the head of it; or, for a bot others wait for, who they are (src/core/queue.js)
   const qv = queueView(office, agent, nowMs)
   const queued = qv?.kind === 'queued' ? queueLines(qv, t, nowMs, formatSpan) : null
@@ -177,18 +173,9 @@ export function AgentTab({ office, agent, sceneAgent, sceneBy, history, nowMs, o
         <dd>
           {i.session ? <span><span className="one">{i.session.title || t(untitledKey(i.session))}</span>{i.session.ms ? <small>{t.ago(i.session.ms)}</small> : null}</span> : <span>{t('insp.noSession')}</span>}
         </dd>
-        {ml ? (
-          <>
-            <dt>{t('insp.model')}</dt>
-            {/* two lines: the model the work runs on, WHOLE (it wraps, never cut), and who imposes it; then the bot's default in grey. « Really used » only when it differs. */}
-            <dd data-insp-model>
-              <span className="ux-mono ux-mv" data-insp-model-used>{ml.imposedBy !== null ? <PixelBadge size={10} /> : null} {ml.shown}</span>
-              {ml.imposedBy !== null ? <span className="ux-mi" data-insp-model-on>{t('insp.modelImposed', ml.imposedBy)}</span> : null}
-              <small className="ux-mono" data-insp-model-default>{t('insp.modelDefault', ml.default)}</small>
-              {ml.actual ? <small className="ux-mono" data-insp-model-actual>{t('insp.modelActual', ml.actual)}</small> : null}
-            </dd>
-          </>
-        ) : null}
+        <dt>{t('insp.model')}</dt>
+        {/* one line: the model of the card in progress (else the bot's default), WHOLE (it wraps, never cut); « — » when unknown */}
+        <dd data-insp-model><span className="ux-mono ux-mv">{i.model || '—'}</span></dd>
         <DescriptionRow agent={i.name} description={bot?.description ?? ''} cut={bot?.cut === true} isDefault={bot?.isDefault === true} orders={orders} />
         {i.grade ? (
           <>

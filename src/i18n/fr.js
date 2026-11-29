@@ -126,17 +126,13 @@ export const fr = {
     more: n => `+${n} ${n === 1 ? 'autre' : 'autres'}`,
     cards: 'Cartes',
     quietFor: span => `silencieuse depuis ${span}`,
-    modelImposed: (code = '') => (code ? `imposé par ${code}` : 'imposé par la carte'),
     since: {
       working: when => `Démarrée ${when}`,
       waiting: when => `Plus ancienne carte bloquée créée ${when}`,
       waitingBlocked: when => `Plus ancienne carte bloquée ${when}`,
       stale: when => `Dernier signe de vie ${when}`,
       activity: when => `Dernière activité ${when}`
-    },
-    modelCard: m => `Carte : ${m}`,
-    modelDefault: (m = '') => (m ? `Par défaut : ${m}` : 'Par défaut : inconnu'),
-    modelActual: m => `Réellement utilisé : ${m}`
+    }
   },
   role: {
     none: 'Polyvalent',

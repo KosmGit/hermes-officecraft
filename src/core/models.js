@@ -71,6 +71,12 @@ export function pinOf(task, agent) {
   return pinned ? { model, provider, default: def } : null
 }
 
+/**
+ * The model a card is assigned, as one name: the model the card imposes, else its assignee's default model, else '' (unknown: the page
+ * prints « — », never a guess). No comparison with the default and no « really used »: the name is the same kind of fact either way.
+ */
+export const cardModel = (task, agent) => str(task?.modelOverride) || str(agent?.model) || ''
+
 /** The model string to print for a { model, provider } pair: the model, else the provider, else empty. */
 export const modelText = m => str(m?.model) || str(m?.provider)
 

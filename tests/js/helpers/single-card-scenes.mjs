@@ -60,7 +60,7 @@ export async function snapshot(root) {
       out.push({
         name: a.name, state: a.state, silentMs: a.silentMs,
         taskTag: taskTag(a, NOW), cardProgress: cardProgress(a, NOW), sinceOf: sinceOf(a, NOW), modelOf: models,
-        inspectorOf: inspectorOf(a, { nowMs: NOW, history: ds.history, models })
+        inspectorOf: inspectorOf(a, { nowMs: NOW, history: ds.history })
       })
     }
   }

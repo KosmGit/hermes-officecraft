@@ -124,17 +124,13 @@ export const en = {
     more: n => `+${n} more`,
     cards: 'Cards',
     quietFor: span => `silent for ${span}`,
-    modelImposed: (code = '') => (code ? `imposed by ${code}` : 'imposed by the card'),
     since: {
       working: when => `Started ${when}`,
       waiting: when => `Oldest blocked card created ${when}`,
       waitingBlocked: when => `Oldest card blocked ${when}`,
       stale: when => `Last signal ${when}`,
       activity: when => `Last activity ${when}`
-    },
-    modelCard: m => `Card: ${m}`,
-    modelDefault: (m = '') => (m ? `Bot default: ${m}` : 'Bot default: unknown'),
-    modelActual: m => `Actually used: ${m}`
+    }
   },
   role: {
     none: 'Generalist',

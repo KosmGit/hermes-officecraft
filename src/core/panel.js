@@ -7,7 +7,7 @@
  */
 import { quietCards, runningCards } from './cards.js'
 import { codeRef } from './hud.js'
-import { modelText, pinOf } from './models.js'
+import { cardModel, modelText, pinOf } from './models.js'
 import { lastTouch, oneLine } from './util.js'
 
 export const CHAIN_LEN = 16
@@ -148,11 +148,12 @@ export const untitledKey = session => (session && !session.title ? 'insp.untitle
 
 /**
  * The inspector's facts for one agent.
- *   agent: office agent (with workerModel when /history knows it); sceneAgent: toSceneModel agent (for the role);
- *   history: toHistory() or null; models: modelOf() result; roleId: roleOf(sceneAgent).role or null.
+ *   agent: office agent; history: toHistory() or null; roleId: roleOf(sceneAgent).role or null.
+ * `model` is one name: the model of the main running card (what it imposes, else the bot's default), the bot's default without a
+ * running card, '' when unknown. Each listed card carries its own `model` the same way.
  * `grade` stays null until the game layer provides one; the page shows nothing for null.
  */
-export function inspectorOf(agent, { nowMs, history = null, models = null, roleId = null, grade = null } = {}) {
+export function inspectorOf(agent, { nowMs, history = null, roleId = null, grade = null } = {}) {
   if (!agent) return null
   const cards = runningCards(agent, nowMs)
   const running = cards[0] || null   // the main card = the running card started first (src/core/cards.js)
@@ -180,10 +181,8 @@ export function inspectorOf(agent, { nowMs, history = null, models = null, roleI
     skillsMore: Math.max(0, own.length - INSPECTOR_SKILLS_MAX),
     // every running card, main first, when the list says more than `current`: several cards, or the only one is silent on a bot that is not
     // stale itself (a waiting bot). One card otherwise: the output is then the single-card one, key for key.
-    ...(cards.length > 1 || (cards.length === 1 && agent.state !== 'stale' && quietCards(cards, agent.state).length) ? { cards: cards.slice(0, INSPECTOR_CARDS_MAX).map(t => ({ board: t.board, id: t.id, code: cardRef(t), title: plainTitle(t.title, cardRef(t)), startedMs: t.startedMs || null, silentMs: t.silentMs, pin: pinOf(t, agent) ? modelText(pinOf(t, agent)) : null })), cardsMore: Math.max(0, cards.length - INSPECTOR_CARDS_MAX) } : {}),
-    model: models?.differs
-      ? { card: models.card ? modelText(models.card) : '', default: modelText(models.default), actual: models.actual?.model || null, ...(cards.length > 1 && models.card ? { cardCode: cardRef(cards.find(t => t.id === models.card.cardId) || { id: models.card.cardId }) } : {}) }
-      : null,
+    ...(cards.length > 1 || (cards.length === 1 && agent.state !== 'stale' && quietCards(cards, agent.state).length) ? { cards: cards.slice(0, INSPECTOR_CARDS_MAX).map(t => ({ board: t.board, id: t.id, code: cardRef(t), title: plainTitle(t.title, cardRef(t)), startedMs: t.startedMs || null, silentMs: t.silentMs, model: cardModel(t, agent) })), cardsMore: Math.max(0, cards.length - INSPECTOR_CARDS_MAX) } : {}),
+    model: cardModel(running, agent),
     grade
   }
 }
@@ -253,23 +252,6 @@ export function inboxView(cards, approvals, max = INBOX_MAX) {
   const shownCards = cards.slice(0, Math.max(0, max - shownApprovals.length))
   const total = cards.length + approvals.length
   return { approvals: shownApprovals, cards: shownCards, more: total - shownApprovals.length - shownCards.length, total }
-}
-
-/**
- * The model block of an agent's sheet in two lines: the model the work really runs on, whole, with who imposes it (« imposed by WX-14 »)
- * when a card pins it; then the bot's default. « Really used » is a third line only when what the worker ran with differs from what the
- * card pins (when no card pins anything, the worker's model IS the first line). `m` = inspectorOf(...).model; `soleCardCode` = the code of the only running card (the one that pins it when `m` names no other).
- * -> { shown, imposedBy: code | '' | null (null = not imposed; '' = imposed by a card that has no code), actual: string | null, default: string } | null
- */
-export function modelLines(m, soleCardCode = '') {
-  if (!m) return null
-  const imposed = Boolean(m.card)
-  return {
-    shown: m.card || m.actual || '',
-    imposedBy: imposed ? m.cardCode || soleCardCode || '' : null,
-    actual: imposed && m.actual && m.actual !== m.card ? m.actual : null,
-    default: m.default || ''
-  }
 }
 
 const PROGRESS_RANK = { done: 0, running: 1, review: 1, blocked: 2 }   // everything else (to do, ready, triage, scheduled) is 3

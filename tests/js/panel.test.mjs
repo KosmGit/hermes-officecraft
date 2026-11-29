@@ -137,23 +137,6 @@ test('inspector: name, state, since, current card, waiting cards, session, own s
   assert.equal(inspectorOf(null, {}), null)
 })
 
-test('inspector: the model row appears only when the model differs from the default', () => {
-  const dev = office.agents.find(a => a.name === 'dev')
-  const m = inspectorOf(dev, { nowMs: NOW, models: modelOf(dev, office) }).model
-  assert.deepEqual(m, { card: 'example/model-large', default: DEF.model, actual: null })
-  const ops = office.agents.find(a => a.name === 'ops')
-  assert.equal(inspectorOf(ops, { nowMs: NOW, models: modelOf(ops, office) }).model, null)
-  const same = buildOffice(desks, { ok: true, boards: [{ slug: 'x', tasks: [card('S1', { status: 'running', startedAt: s(NOW - 1e5), heartbeatAt: s(NOW - 5000) })] }] }, NOW).agents[0]
-  assert.equal(inspectorOf(same, { nowMs: NOW, models: modelOf(same, null) }).model, null)
-})
-
-test('inspector: the actual model is shown when /history knows it', () => {
-  const history = toHistory({ ok: true, profiles: [{ name: 'dev', workerModel: 'example/model-xl', worker: { last_active: s(NOW - 1000), title: 't' } }], boards: [] })
-  const agents = withWorkerModels(office.agents, history)
-  const dev = agents.find(a => a.name === 'dev')
-  assert.equal(inspectorOf(dev, { nowMs: NOW, models: modelOf(dev, office) }).model.actual, 'example/model-xl')
-})
-
 test('sinceOf: which timestamp says since when', () => {
   const dev = office.agents.find(a => a.name === 'dev')
   assert.equal(sinceOf({ state: 'working', running: [{ startedMs: 5 }], lastActivityMs: 9 }, NOW).kind, 'working')
@@ -286,27 +269,8 @@ test('closePanel gives the focus to the toggle in the wide layout too', () => {
 })
 }
 
-// ===== the model block of the sheet, in two lines =====
+// ===== the sheet =====
 {
-const { modelLines } = await import('../../src/core/panel.js')
-test('modelLines: the model used, whole, with who imposes it; the default under it; « really used » only when it differs', () => {
-  assert.equal(modelLines(null), null)
-  // a card pins a model, the worker ran with it: two lines, no « really used »
-  assert.deepEqual(modelLines({ card: 'example/model-large', default: 'example/model-fast', actual: 'example/model-large' }, 'A4'), { shown: 'example/model-large', imposedBy: 'A4', actual: null, default: 'example/model-fast' })
-  // the worker ran with something else than the card pins: the third line
-  assert.deepEqual(modelLines({ card: 'example/model-large', default: 'example/model-fast', actual: 'example/model-xl' }, 'A4').actual, 'example/model-xl')
-  // several cards: the code the facts name wins over the sole card
-  assert.equal(modelLines({ card: 'a/b', default: 'c/d', actual: null, cardCode: 'B7' }, 'A4').imposedBy, 'B7')
-  // nothing pinned, the worker differs from the default: its model is the first line and nobody « imposes » it
-  assert.deepEqual(modelLines({ card: '', default: 'example/model-fast', actual: 'example/model-xl' }, 'A4'), { shown: 'example/model-xl', imposedBy: null, actual: null, default: 'example/model-fast' })
-  // a pin on a card with no code: imposed, by « the card »
-  assert.equal(modelLines({ card: 'a/b', default: 'c/d', actual: null }).imposedBy, '')
-  for (const code of ['en', 'fr', 'es']) {
-    assert.match(messages[code].insp.modelImposed('WX-1'), /WX-1/)
-    assert.ok(!/WX-1/.test(messages[code].insp.modelImposed('')) && messages[code].insp.modelImposed('').length > 6, code)
-  }
-})
-
 test('the sheet: the grade is a row of the table after the description, the labels are plain (« None », « Own skills » / « Compétences propres »)', () => {
   const tab = readFileSync(new URL('../../src/ui/AgentTab.jsx', import.meta.url), 'utf8')
   assert.ok(tab.indexOf("t('insp.grade')") > tab.indexOf('<DescriptionRow'), 'Grade comes after the description')

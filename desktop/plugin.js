@@ -5118,17 +5118,13 @@ var en = {
     more: (n) => `+${n} more`,
     cards: "Cards",
     quietFor: (span2) => `silent for ${span2}`,
-    modelImposed: (code = "") => code ? `imposed by ${code}` : "imposed by the card",
     since: {
       working: (when) => `Started ${when}`,
       waiting: (when) => `Oldest blocked card created ${when}`,
       waitingBlocked: (when) => `Oldest card blocked ${when}`,
       stale: (when) => `Last signal ${when}`,
       activity: (when) => `Last activity ${when}`
-    },
-    modelCard: (m) => `Card: ${m}`,
-    modelDefault: (m = "") => m ? `Bot default: ${m}` : "Bot default: unknown",
-    modelActual: (m) => `Actually used: ${m}`
+    }
   },
   role: {
     none: "Generalist",
@@ -6901,17 +6897,13 @@ var es = {
     more: (n) => `+${n} más`,
     cards: "Tarjetas",
     quietFor: (span2) => `en silencio desde hace ${span2}`,
-    modelImposed: (code = "") => code ? `impuesto por ${code}` : "impuesto por la tarjeta",
     since: {
       working: (when) => `Iniciada ${when}`,
       waiting: (when) => `Tarjeta bloqueada más antigua creada ${when}`,
       waitingBlocked: (when) => `Tarjeta bloqueada más antigua ${when}`,
       stale: (when) => `Última señal ${when}`,
       activity: (when) => `Última actividad ${when}`
-    },
-    modelCard: (m) => `Tarjeta: ${m}`,
-    modelDefault: (m = "") => m ? `Predeterminado del bot: ${m}` : "Predeterminado del bot: desconocido",
-    modelActual: (m) => `Realmente usado: ${m}`
+    }
   },
   role: {
     none: "Polivalente",
@@ -8685,17 +8677,13 @@ var fr = {
     more: (n) => `+${n} ${n === 1 ? "autre" : "autres"}`,
     cards: "Cartes",
     quietFor: (span2) => `silencieuse depuis ${span2}`,
-    modelImposed: (code = "") => code ? `imposé par ${code}` : "imposé par la carte",
     since: {
       working: (when) => `Démarrée ${when}`,
       waiting: (when) => `Plus ancienne carte bloquée créée ${when}`,
       waitingBlocked: (when) => `Plus ancienne carte bloquée ${when}`,
       stale: (when) => `Dernier signe de vie ${when}`,
       activity: (when) => `Dernière activité ${when}`
-    },
-    modelCard: (m) => `Carte : ${m}`,
-    modelDefault: (m = "") => m ? `Par défaut : ${m}` : "Par défaut : inconnu",
-    modelActual: (m) => `Réellement utilisé : ${m}`
+    }
   },
   role: {
     none: "Polyvalent",
@@ -11445,6 +11433,7 @@ function pinOf(task, agent) {
   const pinned = known2(model, def.model) || known2(provider, def.provider);
   return pinned ? { model, provider, default: def } : null;
 }
+var cardModel = (task, agent) => str3(task?.modelOverride) || str3(agent?.model) || "";
 var modelText = (m) => str3(m?.model) || str3(m?.provider);
 function withWorkerModels(agents, history) {
   if (!history?.ok) return agents;
@@ -11980,7 +11969,7 @@ function sinceOf(agent, nowMs) {
   return null;
 }
 var untitledKey = (session) => session && !session.title ? "insp.untitled" : null;
-function inspectorOf(agent, { nowMs, history = null, models = null, roleId = null, grade = null } = {}) {
+function inspectorOf(agent, { nowMs, history = null, roleId = null, grade = null } = {}) {
   if (!agent) return null;
   const cards = runningCards(agent, nowMs);
   const running = cards[0] || null;
@@ -12007,8 +11996,8 @@ function inspectorOf(agent, { nowMs, history = null, models = null, roleId = nul
     skillsMore: Math.max(0, own.length - INSPECTOR_SKILLS_MAX),
     // every running card, main first, when the list says more than `current`: several cards, or the only one is silent on a bot that is not
     // stale itself (a waiting bot). One card otherwise: the output is then the single-card one, key for key.
-    ...cards.length > 1 || cards.length === 1 && agent.state !== "stale" && quietCards(cards, agent.state).length ? { cards: cards.slice(0, INSPECTOR_CARDS_MAX).map((t) => ({ board: t.board, id: t.id, code: cardRef(t), title: plainTitle(t.title, cardRef(t)), startedMs: t.startedMs || null, silentMs: t.silentMs, pin: pinOf(t, agent) ? modelText(pinOf(t, agent)) : null })), cardsMore: Math.max(0, cards.length - INSPECTOR_CARDS_MAX) } : {},
-    model: models?.differs ? { card: models.card ? modelText(models.card) : "", default: modelText(models.default), actual: models.actual?.model || null, ...cards.length > 1 && models.card ? { cardCode: cardRef(cards.find((t) => t.id === models.card.cardId) || { id: models.card.cardId }) } : {} } : null,
+    ...cards.length > 1 || cards.length === 1 && agent.state !== "stale" && quietCards(cards, agent.state).length ? { cards: cards.slice(0, INSPECTOR_CARDS_MAX).map((t) => ({ board: t.board, id: t.id, code: cardRef(t), title: plainTitle(t.title, cardRef(t)), startedMs: t.startedMs || null, silentMs: t.silentMs, model: cardModel(t, agent) })), cardsMore: Math.max(0, cards.length - INSPECTOR_CARDS_MAX) } : {},
+    model: cardModel(running, agent),
     grade
   };
 }
@@ -12054,16 +12043,6 @@ function inboxView(cards, approvals, max = INBOX_MAX) {
   const shownCards = cards.slice(0, Math.max(0, max - shownApprovals.length));
   const total = cards.length + approvals.length;
   return { approvals: shownApprovals, cards: shownCards, more: total - shownApprovals.length - shownCards.length, total };
-}
-function modelLines(m, soleCardCode = "") {
-  if (!m) return null;
-  const imposed = Boolean(m.card);
-  return {
-    shown: m.card || m.actual || "",
-    imposedBy: imposed ? m.cardCode || soleCardCode || "" : null,
-    actual: imposed && m.actual && m.actual !== m.card ? m.actual : null,
-    default: m.default || ""
-  };
 }
 var PROGRESS_RANK = { done: 0, running: 1, review: 1, blocked: 2 };
 var byProgress = (queue) => queue.map((q, i) => [q, i]).sort((a, b) => (PROGRESS_RANK[a[0].status] ?? 3) - (PROGRESS_RANK[b[0].status] ?? 3) || a[1] - b[1]).map(([q]) => q);
@@ -19322,17 +19301,9 @@ function holdsLine(held2, t, labelOf2) {
   };
 }
 
-// src/ui/PixelBadge.jsx
-import { jsx as jsx14 } from "react/jsx-runtime";
-var ART = [".#.#.#.", "#######", ".#...#.", "##.#.##", ".#...#.", "#######", ".#.#.#."];
-var CELLS = ART.flatMap((row, y) => [...row].map((c, x) => c === "#" ? [x, y] : null).filter(Boolean));
-function PixelBadge({ size = 11, ...rest3 }) {
-  return /* @__PURE__ */ jsx14("svg", { className: "oc-pin", viewBox: "0 0 7 7", width: size, height: size, shapeRendering: "crispEdges", fill: "currentColor", "aria-hidden": "true", focusable: "false", ...rest3, children: CELLS.map(([x, y]) => /* @__PURE__ */ jsx14("rect", { x, y, width: "1", height: "1" }, `${x},${y}`)) });
-}
-
 // src/ui/ProjectChip.jsx
 import { createContext, useContext, useMemo as useMemo5 } from "react";
-import { jsx as jsx15, jsxs as jsxs13 } from "react/jsx-runtime";
+import { jsx as jsx14, jsxs as jsxs13 } from "react/jsx-runtime";
 var Colors = createContext(/* @__PURE__ */ new Map());
 var ProjectColors = Colors.Provider;
 function useProjectColors(boards) {
@@ -19347,16 +19318,16 @@ function ProjectChip({ slug, label = "", className = "" }) {
   const style = useProjectStyle(slug);
   if (!slug) return null;
   return /* @__PURE__ */ jsxs13("span", { className: `ux-prj${className ? ` ${className}` : ""}`, style, title: label ? `${label} ${slug}` : slug, "data-project": slug, children: [
-    /* @__PURE__ */ jsx15("i", { "aria-hidden": "true" }),
-    /* @__PURE__ */ jsx15("span", { children: slug })
+    /* @__PURE__ */ jsx14("i", { "aria-hidden": "true" }),
+    /* @__PURE__ */ jsx14("span", { children: slug })
   ] });
 }
 
 // src/ui/StateIcon.jsx
 import { useEffect as useEffect12, useRef as useRef15 } from "react";
-import { jsx as jsx16 } from "react/jsx-runtime";
+import { jsx as jsx15 } from "react/jsx-runtime";
 function StateIcon({ state: state2, size = STATE_ICON_SIZE }) {
-  return /* @__PURE__ */ jsx16("svg", { className: "oc-sti", viewBox: `0 0 ${STATE_ICON_SIZE} ${STATE_ICON_SIZE}`, width: size, height: size, shapeRendering: "crispEdges", fill: "currentColor", "aria-hidden": "true", focusable: "false", children: stateIconCells(state2).map(([x, y]) => /* @__PURE__ */ jsx16("rect", { x, y, width: "1", height: "1" }, `${x},${y}`)) });
+  return /* @__PURE__ */ jsx15("svg", { className: "oc-sti", viewBox: `0 0 ${STATE_ICON_SIZE} ${STATE_ICON_SIZE}`, width: size, height: size, shapeRendering: "crispEdges", fill: "currentColor", "aria-hidden": "true", focusable: "false", children: stateIconCells(state2).map(([x, y]) => /* @__PURE__ */ jsx15("rect", { x, y, width: "1", height: "1" }, `${x},${y}`)) });
 }
 function Face({ agent }) {
   const ref = useRef15(null);
@@ -19370,12 +19341,12 @@ function Face({ agent }) {
     } catch {
     }
   }, [key]);
-  return /* @__PURE__ */ jsx16("canvas", { ref, className: "oc-face", width: 14, height: 14, "aria-hidden": "true" });
+  return /* @__PURE__ */ jsx15("canvas", { ref, className: "oc-face", width: 14, height: 14, "aria-hidden": "true" });
 }
 
 // src/ui/ReviseBox.jsx
 import { useEffect as useEffect13, useId as useId11, useRef as useRef16, useState as useState13 } from "react";
-import { Fragment as Fragment10, jsx as jsx17, jsxs as jsxs14 } from "react/jsx-runtime";
+import { Fragment as Fragment10, jsx as jsx16, jsxs as jsxs14 } from "react/jsx-runtime";
 function DescriptionRow({ agent, description, cut: cut3 = false, isDefault, orders }) {
   const t = useT();
   const id = useId11();
@@ -19466,9 +19437,9 @@ function DescriptionRow({ agent, description, cut: cut3 = false, isDefault, orde
   const reviewing = phase === "review" && rev;
   const ok = reviseApplicable(rev?.before, after);
   return /* @__PURE__ */ jsxs14(Fragment10, { children: [
-    /* @__PURE__ */ jsx17("dt", { children: t("ux.agent.description") }),
+    /* @__PURE__ */ jsx16("dt", { children: t("ux.agent.description") }),
     /* @__PURE__ */ jsxs14("dd", { "data-insp-description": true, children: [
-      /* @__PURE__ */ jsx17("span", { "data-insp-description-text": true, children: reviewing ? /* @__PURE__ */ jsx17("small", { children: t("llm.revise.reviewing") }) : shownDescription(description, cut3) }),
+      /* @__PURE__ */ jsx16("span", { "data-insp-description-text": true, children: reviewing ? /* @__PURE__ */ jsx16("small", { children: t("llm.revise.reviewing") }) : shownDescription(description, cut3) }),
       offered && !reviewing ? /* @__PURE__ */ jsxs14(
         "button",
         {
@@ -19481,38 +19452,38 @@ function DescriptionRow({ agent, description, cut: cut3 = false, isDefault, orde
             if (phase !== "wait" && !busy) ask();
           },
           children: [
-            /* @__PURE__ */ jsx17(Icon, { name: "spark", size: 12 }),
+            /* @__PURE__ */ jsx16(Icon, { name: "spark", size: 12 }),
             " ",
             phase === "wait" ? t("llm.revise.reading", name) : t("llm.revise.open")
           ]
         }
       ) : null,
-      /* @__PURE__ */ jsx17("span", { className: "oc-lm-sr", id: `${id}-live`, role: "status", "aria-live": "polite", children: said === "wait" ? t("llm.revise.reading", name) : said === "ignored" ? t("llm.revise.ignored") : "" }),
+      /* @__PURE__ */ jsx16("span", { className: "oc-lm-sr", id: `${id}-live`, role: "status", "aria-live": "polite", children: said === "wait" ? t("llm.revise.reading", name) : said === "ignored" ? t("llm.revise.ignored") : "" }),
       phase === "refused" && refusal ? /* @__PURE__ */ jsxs14("span", { className: "oc-lm-ref", role: "alert", "data-lm-refusal": refusal.code, children: [
-        /* @__PURE__ */ jsx17(Icon, { name: "warn", size: 14 }),
+        /* @__PURE__ */ jsx16(Icon, { name: "warn", size: 14 }),
         /* @__PURE__ */ jsxs14("span", { children: [
           t(`llm.ref.${refusal.code}`),
-          /* @__PURE__ */ jsx17("small", { children: [refusal.calls ? t("llm.ref.counted", refusal.calls) : "", t("llm.ref.intact")].filter(Boolean).join(" · ") })
+          /* @__PURE__ */ jsx16("small", { children: [refusal.calls ? t("llm.ref.counted", refusal.calls) : "", t("llm.ref.intact")].filter(Boolean).join(" · ") })
         ] })
       ] }) : null,
       offerHere && phase === "idle" ? /* @__PURE__ */ jsxs14("span", { className: "oc-lm-dup", role: "group", "aria-label": t("llm.recruit.pendingHead"), "data-lm-offer": true, children: [
-        /* @__PURE__ */ jsx17("span", { children: /* @__PURE__ */ jsx17("b", { children: t("llm.recruit.pendingHead") }) }),
-        /* @__PURE__ */ jsx17("button", { type: "button", className: "ux-b sm pri", onClick: useOffer, children: t("llm.revise.open") }),
-        /* @__PURE__ */ jsx17("button", { type: "button", className: "ux-b sm", onClick: () => actions.forgetDraft("revise", offerHere.id), children: t("llm.revise.ignore") })
+        /* @__PURE__ */ jsx16("span", { children: /* @__PURE__ */ jsx16("b", { children: t("llm.recruit.pendingHead") }) }),
+        /* @__PURE__ */ jsx16("button", { type: "button", className: "ux-b sm pri", onClick: useOffer, children: t("llm.revise.open") }),
+        /* @__PURE__ */ jsx16("button", { type: "button", className: "ux-b sm", onClick: () => actions.forgetDraft("revise", offerHere.id), children: t("llm.revise.ignore") })
       ] }) : null
     ] }),
-    reviewing ? /* @__PURE__ */ jsx17("dd", { className: "oc-lm-rvwrap", style: { gridColumn: "1 / -1" }, children: /* @__PURE__ */ jsxs14("section", { className: "oc-lm-rv", role: "region", "aria-label": t("llm.revise.region", name), "data-revise-box": true, children: [
+    reviewing ? /* @__PURE__ */ jsx16("dd", { className: "oc-lm-rvwrap", style: { gridColumn: "1 / -1" }, children: /* @__PURE__ */ jsxs14("section", { className: "oc-lm-rv", role: "region", "aria-label": t("llm.revise.region", name), "data-revise-box": true, children: [
       /* @__PURE__ */ jsxs14("div", { className: "oc-lm-ah", children: [
-        /* @__PURE__ */ jsx17(Icon, { name: "spark", size: 14 }),
-        /* @__PURE__ */ jsx17("b", { children: t("llm.revise.title") })
+        /* @__PURE__ */ jsx16(Icon, { name: "spark", size: 14 }),
+        /* @__PURE__ */ jsx16("b", { children: t("llm.revise.title") })
       ] }),
       /* @__PURE__ */ jsxs14("div", { className: "oc-lm-ba", children: [
-        /* @__PURE__ */ jsx17("span", { className: "k", children: t("llm.revise.before") }),
-        /* @__PURE__ */ jsx17("p", { className: "oc-lm-before", "data-revise-before": true, children: shownDescription(rev.before, cut3) })
+        /* @__PURE__ */ jsx16("span", { className: "k", children: t("llm.revise.before") }),
+        /* @__PURE__ */ jsx16("p", { className: "oc-lm-before", "data-revise-before": true, children: shownDescription(rev.before, cut3) })
       ] }),
       /* @__PURE__ */ jsxs14("div", { className: "oc-lm-ba", children: [
-        /* @__PURE__ */ jsx17("label", { className: "k", htmlFor: `${id}-after`, children: t("llm.revise.after") }),
-        /* @__PURE__ */ jsx17(
+        /* @__PURE__ */ jsx16("label", { className: "k", htmlFor: `${id}-after`, children: t("llm.revise.after") }),
+        /* @__PURE__ */ jsx16(
           "textarea",
           {
             id: `${id}-after`,
@@ -19525,18 +19496,18 @@ function DescriptionRow({ agent, description, cut: cut3 = false, isDefault, orde
             onChange: (e) => setAfter(e.target.value)
           }
         ),
-        /* @__PURE__ */ jsx17("span", { className: "oc-lm-count", children: t("llm.revise.count", after.length, DESCRIPTION_MAX2) })
+        /* @__PURE__ */ jsx16("span", { className: "oc-lm-count", children: t("llm.revise.count", after.length, DESCRIPTION_MAX2) })
       ] }),
       rev.changes.length ? /* @__PURE__ */ jsxs14("div", { className: "oc-lm-ba", children: [
-        /* @__PURE__ */ jsx17("span", { className: "k", children: t("llm.revise.why") }),
-        /* @__PURE__ */ jsx17("ul", { className: "oc-lm-why", "data-revise-why": true, children: rev.changes.map((c) => /* @__PURE__ */ jsx17("li", { children: c }, c)) })
+        /* @__PURE__ */ jsx16("span", { className: "k", children: t("llm.revise.why") }),
+        /* @__PURE__ */ jsx16("ul", { className: "oc-lm-why", "data-revise-why": true, children: rev.changes.map((c) => /* @__PURE__ */ jsx16("li", { children: c }, c)) })
       ] }) : null,
       /* @__PURE__ */ jsxs14("div", { className: "oc-lm-act", children: [
-        /* @__PURE__ */ jsx17("button", { type: "button", className: "ux-b pri", "data-revise-apply": true, "aria-disabled": ok && !busy ? void 0 : true, onClick: apply, children: t("llm.revise.apply") }),
-        /* @__PURE__ */ jsx17("button", { type: "button", className: "ux-b", "data-revise-ignore": true, "aria-disabled": mine && busy ? true : void 0, onClick: () => {
+        /* @__PURE__ */ jsx16("button", { type: "button", className: "ux-b pri", "data-revise-apply": true, "aria-disabled": ok && !busy ? void 0 : true, onClick: apply, children: t("llm.revise.apply") }),
+        /* @__PURE__ */ jsx16("button", { type: "button", className: "ux-b", "data-revise-ignore": true, "aria-disabled": mine && busy ? true : void 0, onClick: () => {
           if (!(mine && busy)) ignore();
         }, children: t("llm.revise.ignore") }),
-        /* @__PURE__ */ jsx17("small", { children: t("llm.revise.note") })
+        /* @__PURE__ */ jsx16("small", { children: t("llm.revise.note") })
       ] })
     ] }) }) : null
   ] });
@@ -19544,7 +19515,7 @@ function DescriptionRow({ agent, description, cut: cut3 = false, isDefault, orde
 
 // src/ui/Why.jsx
 import { useEffect as useEffect14, useId as useId12, useState as useState14 } from "react";
-import { Fragment as Fragment11, jsx as jsx18, jsxs as jsxs15 } from "react/jsx-runtime";
+import { Fragment as Fragment11, jsx as jsx17, jsxs as jsxs15 } from "react/jsx-runtime";
 function useWhy(reason) {
   const id = useId12();
   const [said, setSaid] = useState14(false);
@@ -19560,50 +19531,47 @@ function useWhy(reason) {
     describedBy: reason ? id : void 0,
     say: () => setSaid(true),
     note: reason ? /* @__PURE__ */ jsxs15(Fragment11, { children: [
-      /* @__PURE__ */ jsx18("span", { id, className: "ux-vh", children: reason }),
-      said ? /* @__PURE__ */ jsx18("small", { className: "ux-why", role: "status", "data-why": true, children: reason }) : null
+      /* @__PURE__ */ jsx17("span", { id, className: "ux-vh", children: reason }),
+      said ? /* @__PURE__ */ jsx17("small", { className: "ux-why", role: "status", "data-why": true, children: reason }) : null
     ] }) : null
   };
 }
 function WhyButton({ reason, onGo, buttonRef, children, ...rest3 }) {
   const why = useWhy(reason);
   return /* @__PURE__ */ jsxs15(Fragment11, { children: [
-    /* @__PURE__ */ jsx18("button", { ref: buttonRef, type: "button", ...rest3, "aria-disabled": reason ? true : void 0, "aria-describedby": why.describedBy, onClick: () => reason ? why.say() : onGo(), children }),
+    /* @__PURE__ */ jsx17("button", { ref: buttonRef, type: "button", ...rest3, "aria-disabled": reason ? true : void 0, "aria-describedby": why.describedBy, onClick: () => reason ? why.say() : onGo(), children }),
     why.note
   ] });
 }
 
 // src/ui/AgentTab.jsx
-import { Fragment as Fragment12, jsx as jsx19, jsxs as jsxs16 } from "react/jsx-runtime";
+import { Fragment as Fragment12, jsx as jsx18, jsxs as jsxs16 } from "react/jsx-runtime";
 var FLEX = { display: "flex", flexWrap: "wrap", gap: "2px 8px", alignItems: "center" };
 var QUIET = { display: "inline-flex", alignItems: "center", gap: 4, color: "color-mix(in oklab, var(--ui-orange, var(--ui-accent)) 50%, var(--foreground))" };
 function CardRow({ c, nowMs, t }) {
-  return /* @__PURE__ */ jsxs16("span", { "data-insp-card": true, "data-quiet": c.silentMs ? "" : void 0, "data-pin": c.pin ? "" : void 0, style: { display: "flex", flexDirection: "column", gap: 1, minWidth: 0 }, children: [
+  return /* @__PURE__ */ jsxs16("span", { "data-insp-card": true, "data-quiet": c.silentMs ? "" : void 0, style: { display: "flex", flexDirection: "column", gap: 1, minWidth: 0 }, children: [
     /* @__PURE__ */ jsxs16("span", { style: FLEX, children: [
-      /* @__PURE__ */ jsx19(ProjectChip, { slug: c.board }),
-      /* @__PURE__ */ jsx19("b", { className: "ux-mono", children: c.code }),
-      c.startedMs ? /* @__PURE__ */ jsx19("span", { style: { color: "var(--ui-text-tertiary)" }, children: formatSpan(nowMs - c.startedMs) }) : null,
-      c.pin ? /* @__PURE__ */ jsxs16("span", { title: t("insp.modelCard", c.pin), style: { display: "inline-flex" }, children: [
-        /* @__PURE__ */ jsx19(PixelBadge, { size: 10 }),
-        /* @__PURE__ */ jsx19("span", { className: "ux-vh", children: t("insp.modelCard", c.pin) })
-      ] }) : null,
+      /* @__PURE__ */ jsx18(ProjectChip, { slug: c.board }),
+      /* @__PURE__ */ jsx18("b", { className: "ux-mono", children: c.code }),
+      c.startedMs ? /* @__PURE__ */ jsx18("span", { style: { color: "var(--ui-text-tertiary)" }, children: formatSpan(nowMs - c.startedMs) }) : null,
       c.silentMs ? /* @__PURE__ */ jsxs16("span", { style: QUIET, "data-insp-quiet": true, children: [
-        /* @__PURE__ */ jsx19(StateIcon, { state: "stale" }),
-        /* @__PURE__ */ jsx19("span", { children: t("insp.quietFor", formatSpan(c.silentMs)) })
+        /* @__PURE__ */ jsx18(StateIcon, { state: "stale" }),
+        /* @__PURE__ */ jsx18("span", { children: t("insp.quietFor", formatSpan(c.silentMs)) })
       ] }) : null
     ] }),
-    c.title && c.title !== c.code ? /* @__PURE__ */ jsx19("span", { className: "one", children: c.title }) : null
+    c.title && c.title !== c.code ? /* @__PURE__ */ jsx18("span", { className: "one", children: c.title }) : null,
+    /* @__PURE__ */ jsx18("small", { className: "ux-mono ux-mv", "data-insp-card-model": true, children: c.model || "—" })
   ] });
 }
 var ORDER2 = { waiting: 0, working: 1, stale: 2, active: 3, queued: 4, idle: 5, new: 6, unknown: 7 };
 function QueueBlock({ lines, waited, onDecide, t }) {
   if (!lines && !waited) return null;
-  return /* @__PURE__ */ jsx19("div", { className: "ux-ag-q", "data-insp-queue": lines ? "queued" : "waited", role: "group", "aria-label": t("state.queued"), children: lines ? /* @__PURE__ */ jsxs16(Fragment12, { children: [
+  return /* @__PURE__ */ jsx18("div", { className: "ux-ag-q", "data-insp-queue": lines ? "queued" : "waited", role: "group", "aria-label": t("state.queued"), children: lines ? /* @__PURE__ */ jsxs16(Fragment12, { children: [
     /* @__PURE__ */ jsxs16("p", { "data-queue-waits": true, children: [
-      /* @__PURE__ */ jsx19("span", { className: "k", children: t("queue.waits") }),
+      /* @__PURE__ */ jsx18("span", { className: "k", children: t("queue.waits") }),
       /* @__PURE__ */ jsxs16("span", { className: "v", children: [
         lines.waits.items.map((it, i) => /* @__PURE__ */ jsxs16("span", { className: "it", children: [
-          /* @__PURE__ */ jsx19("b", { children: it.who }),
+          /* @__PURE__ */ jsx18("b", { children: it.who }),
           it.title ? /* @__PURE__ */ jsxs16("i", { children: [
             " · ",
             it.title
@@ -19617,10 +19585,10 @@ function QueueBlock({ lines, waited, onDecide, t }) {
       ] })
     ] }),
     lines.head ? /* @__PURE__ */ jsxs16("p", { "data-queue-head": true, children: [
-      /* @__PURE__ */ jsx19("span", { className: "k", children: t("queue.head") }),
+      /* @__PURE__ */ jsx18("span", { className: "k", children: t("queue.head") }),
       /* @__PURE__ */ jsxs16("span", { className: "v", children: [
         /* @__PURE__ */ jsxs16("span", { className: "it", children: [
-          /* @__PURE__ */ jsx19("b", { children: lines.head.who }),
+          /* @__PURE__ */ jsx18("b", { children: lines.head.who }),
           lines.head.fact ? `, ${lines.head.fact}` : "",
           lines.head.rank ? " ·" : ""
         ] }),
@@ -19630,16 +19598,16 @@ function QueueBlock({ lines, waited, onDecide, t }) {
         ] }) : null,
         lines.head.rank ? /* @__PURE__ */ jsxs16(Fragment12, { children: [
           " ",
-          /* @__PURE__ */ jsx19("span", { className: "rk", "data-queue-rank": true, children: lines.head.rank })
+          /* @__PURE__ */ jsx18("span", { className: "rk", "data-queue-rank": true, children: lines.head.rank })
         ] }) : null,
-        lines.head.decide && onDecide ? /* @__PURE__ */ jsx19("button", { type: "button", className: "ux-b sm pri", "data-decide": true, "data-queue-decide": true, onClick: () => onDecide(lines.head.board), children: t("ux.agent.decide") }) : null
+        lines.head.decide && onDecide ? /* @__PURE__ */ jsx18("button", { type: "button", className: "ux-b sm pri", "data-decide": true, "data-queue-decide": true, onClick: () => onDecide(lines.head.board), children: t("ux.agent.decide") }) : null
       ] })
     ] }) : null,
-    lines.note ? /* @__PURE__ */ jsx19("small", { "data-queue-note": true, children: lines.note }) : null
+    lines.note ? /* @__PURE__ */ jsx18("small", { "data-queue-note": true, children: lines.note }) : null
   ] }) : /* @__PURE__ */ jsxs16("p", { "data-queue-waited": true, className: "full", children: [
-    /* @__PURE__ */ jsx19("span", { className: "k", children: waited.lead }),
+    /* @__PURE__ */ jsx18("span", { className: "k", children: waited.lead }),
     /* @__PURE__ */ jsxs16("span", { className: "v", children: [
-      /* @__PURE__ */ jsx19("span", { className: "it", children: waited.names.join(", ") }),
+      /* @__PURE__ */ jsx18("span", { className: "it", children: waited.names.join(", ") }),
       waited.more ? /* @__PURE__ */ jsxs16("span", { className: "mo", children: [
         " ",
         t("queue.more", waited.more)
@@ -19649,7 +19617,7 @@ function QueueBlock({ lines, waited, onDecide, t }) {
 }
 function StateTag({ state: state2, t }) {
   return /* @__PURE__ */ jsxs16("span", { className: `ux-st ux-st-${state2}`, children: [
-    /* @__PURE__ */ jsx19("span", { className: "ux-sdot", "aria-hidden": "true" }),
+    /* @__PURE__ */ jsx18("span", { className: "ux-sdot", "aria-hidden": "true" }),
     t(`state.${state2}`)
   ] });
 }
@@ -19657,37 +19625,35 @@ function Roster({ office, sceneBy, project: project2, selected, onPick, t }) {
   const labelBy = (name) => office.agents.find((x) => x.name === name)?.label || name;
   const list = office.agents.filter((a) => !project2 || a.home === project2).sort((a, b) => (ORDER2[a.state] ?? 8) - (ORDER2[b.state] ?? 8) || a.name.localeCompare(b.name, "en"));
   return /* @__PURE__ */ jsxs16(Fragment12, { children: [
-    /* @__PURE__ */ jsx19("div", { className: "ux-pbar", children: /* @__PURE__ */ jsxs16("span", { className: "lbl", children: [
+    /* @__PURE__ */ jsx18("div", { className: "ux-pbar", children: /* @__PURE__ */ jsxs16("span", { className: "lbl", children: [
       t("ux.agent.team", list.length),
       " · ",
       t("ux.agent.pick")
     ] }) }),
-    /* @__PURE__ */ jsx19("ul", { className: "ux-roster", "data-roster": true, children: list.map((a) => /* @__PURE__ */ jsx19("li", { children: /* @__PURE__ */ jsxs16("button", { type: "button", className: "ux-rosterb", "data-pick": a.name, "aria-current": selected === a.name ? "true" : void 0, onClick: () => onPick(a.name), children: [
-      sceneBy.get(a.name) ? /* @__PURE__ */ jsx19(Portrait, { agent: sceneBy.get(a.name) }) : null,
-      /* @__PURE__ */ jsx19("span", { className: "nm", title: a.label || a.name, children: a.label || a.name }),
-      /* @__PURE__ */ jsx19(ProjectChip, { slug: a.home }),
+    /* @__PURE__ */ jsx18("ul", { className: "ux-roster", "data-roster": true, children: list.map((a) => /* @__PURE__ */ jsx18("li", { children: /* @__PURE__ */ jsxs16("button", { type: "button", className: "ux-rosterb", "data-pick": a.name, "aria-current": selected === a.name ? "true" : void 0, onClick: () => onPick(a.name), children: [
+      sceneBy.get(a.name) ? /* @__PURE__ */ jsx18(Portrait, { agent: sceneBy.get(a.name) }) : null,
+      /* @__PURE__ */ jsx18("span", { className: "nm", title: a.label || a.name, children: a.label || a.name }),
+      /* @__PURE__ */ jsx18(ProjectChip, { slug: a.home }),
       a.state === "queued" ? /* @__PURE__ */ jsxs16("span", { className: "ux-qcell", children: [
-        /* @__PURE__ */ jsx19(StateTag, { state: "queued", t }),
+        /* @__PURE__ */ jsx18(StateTag, { state: "queued", t }),
         waitsOn(a, labelBy).length ? /* @__PURE__ */ jsxs16("span", { className: "ux-qby", "data-queue-by": true, title: t("queue.tip", waitsOn(a, labelBy).join(", ")), children: [
           "← ",
           waitsOn(a, labelBy).join(", ")
         ] }) : null
-      ] }) : /* @__PURE__ */ jsx19(StateTag, { state: a.state, t }),
+      ] }) : /* @__PURE__ */ jsx18(StateTag, { state: a.state, t }),
       waitSign(a) ? /* @__PURE__ */ jsxs16("span", { className: "ux-wait", "data-wait": true, title: t("waitTip", a.blocked.length), children: [
-        /* @__PURE__ */ jsx19(StateIcon, { state: "waiting" }),
-        /* @__PURE__ */ jsx19("span", { className: "ux-vh", children: t("waitTip", a.blocked.length) })
+        /* @__PURE__ */ jsx18(StateIcon, { state: "waiting" }),
+        /* @__PURE__ */ jsx18("span", { className: "ux-vh", children: t("waitTip", a.blocked.length) })
       ] }) : null
     ] }) }, a.name)) })
   ] });
 }
 function AgentTab({ office, agent, sceneAgent, sceneBy, history, nowMs, onOpen, canOpen, frozen = false, grade, project: project2, onPick, onDecide, openKanban: openKanban2, bots = null, orders = null, t }) {
   const style = useProjectStyle(agent?.home);
-  if (!agent) return /* @__PURE__ */ jsx19(Roster, { office, sceneBy, project: project2, selected: null, onPick, t });
+  if (!agent) return /* @__PURE__ */ jsx18(Roster, { office, sceneBy, project: project2, selected: null, onPick, t });
   const dressed = roleOf(sceneAgent || agent);
   const outfit = outfitSource(dressed.why);
-  const models = modelOf(agent);
-  const i = inspectorOf(agent, { nowMs, history, models, roleId: dressed.role, grade });
-  const ml = modelLines(i.model, i.current?.code ?? "");
+  const i = inspectorOf(agent, { nowMs, history, roleId: dressed.role, grade });
   const qv = queueView(office, agent, nowMs);
   const queued = qv?.kind === "queued" ? queueLines(qv, t, nowMs, formatSpan) : null;
   const labelOf2 = (name) => office.agents.find((a) => a.name === name)?.label || name;
@@ -19696,78 +19662,67 @@ function AgentTab({ office, agent, sceneAgent, sceneBy, history, nowMs, onOpen, 
   const bot = bots?.get(agent.name) ?? null;
   return /* @__PURE__ */ jsxs16("section", { "data-insp": true, "data-agent-of": i.name, "aria-label": t("insp.title"), children: [
     /* @__PURE__ */ jsxs16("div", { className: "ux-ag-h", style, children: [
-      /* @__PURE__ */ jsx19(Portrait, { agent: sceneAgent }),
+      /* @__PURE__ */ jsx18(Portrait, { agent: sceneAgent }),
       /* @__PURE__ */ jsxs16("div", { className: "tt", children: [
-        /* @__PURE__ */ jsx19("h3", { "data-insp-name": true, children: i.label }),
-        /* @__PURE__ */ jsx19("span", { "data-insp-state": true, children: /* @__PURE__ */ jsx19(StateTag, { state: i.state, t }) }),
+        /* @__PURE__ */ jsx18("h3", { "data-insp-name": true, children: i.label }),
+        /* @__PURE__ */ jsx18("span", { "data-insp-state": true, children: /* @__PURE__ */ jsx18(StateTag, { state: i.state, t }) }),
         " ",
         /* @__PURE__ */ jsxs16("small", { children: [
           "· ",
           t(`role.${i.roleId || "none"}`)
         ] }),
-        i.since ? /* @__PURE__ */ jsx19("small", { className: "ux-vh", children: t(`insp.since.${i.since.kind}`, t.ago(i.since.ms)) }) : null
+        i.since ? /* @__PURE__ */ jsx18("small", { className: "ux-vh", children: t(`insp.since.${i.since.kind}`, t.ago(i.since.ms)) }) : null
       ] }),
-      /* @__PURE__ */ jsx19("button", { type: "button", className: "ux-b sm ico ghost", "data-pick": "", "aria-label": t("ux.agent.close"), onClick: () => onPick(null), children: /* @__PURE__ */ jsx19(Icon, { name: "x", size: 14 }) })
+      /* @__PURE__ */ jsx18("button", { type: "button", className: "ux-b sm ico ghost", "data-pick": "", "aria-label": t("ux.agent.close"), onClick: () => onPick(null), children: /* @__PURE__ */ jsx18(Icon, { name: "x", size: 14 }) })
     ] }),
     i.waiting.length ? (
       // what waits for the user comes first under the header: the action, then the facts
       /* @__PURE__ */ jsxs16("div", { className: "ux-ag-wait", "data-insp-waiting": true, role: "group", "aria-label": t("insp.waiting"), children: [
-        /* @__PURE__ */ jsx19("h4", { children: t("insp.waiting") }),
+        /* @__PURE__ */ jsx18("h4", { children: t("insp.waiting") }),
         i.waiting.map((w) => /* @__PURE__ */ jsxs16("div", { className: "ux-ag-wr", "data-insp-wait-row": true, children: [
           /* @__PURE__ */ jsxs16("span", { className: "tx", children: [
             /* @__PURE__ */ jsxs16("span", { className: "hd", children: [
-              /* @__PURE__ */ jsx19(ProjectChip, { slug: w.board }),
-              w.named ? /* @__PURE__ */ jsx19("b", { className: "ux-mono", children: w.code }) : null
+              /* @__PURE__ */ jsx18(ProjectChip, { slug: w.board }),
+              w.named ? /* @__PURE__ */ jsx18("b", { className: "ux-mono", children: w.code }) : null
             ] }),
-            /* @__PURE__ */ jsx19("span", { className: "one ux-ag-wt", title: w.id, children: w.title })
+            /* @__PURE__ */ jsx18("span", { className: "one ux-ag-wt", title: w.id, children: w.title })
           ] }),
-          onDecide ? /* @__PURE__ */ jsx19("button", { type: "button", className: "ux-b sm pri", "data-decide": true, "aria-label": t("ux.agent.decideCard", w.title), onClick: () => onDecide(w.board), children: t("ux.agent.decide") }) : null
+          onDecide ? /* @__PURE__ */ jsx18("button", { type: "button", className: "ux-b sm pri", "data-decide": true, "aria-label": t("ux.agent.decideCard", w.title), onClick: () => onDecide(w.board), children: t("ux.agent.decide") }) : null
         ] }, `${w.board}/${w.id}`)),
-        i.waitingMore ? /* @__PURE__ */ jsx19("small", { children: t("insp.more", i.waitingMore) }) : null
+        i.waitingMore ? /* @__PURE__ */ jsx18("small", { children: t("insp.more", i.waitingMore) }) : null
       ] })
     ) : null,
-    /* @__PURE__ */ jsx19(QueueBlock, { lines: queued, waited, onDecide, t }),
+    /* @__PURE__ */ jsx18(QueueBlock, { lines: queued, waited, onDecide, t }),
     /* @__PURE__ */ jsxs16("dl", { className: "ux-kv", children: [
-      /* @__PURE__ */ jsx19("dt", { children: t("ux.agent.project") }),
-      /* @__PURE__ */ jsx19("dd", { children: agent.home ? /* @__PURE__ */ jsx19(ProjectChip, { slug: agent.home }) : /* @__PURE__ */ jsx19("span", { children: t("ux.agent.common") }) }),
-      /* @__PURE__ */ jsx19("dt", { children: i.cards && i.cards.length + i.cardsMore > 1 ? t("insp.cards") : t("insp.card") }),
-      /* @__PURE__ */ jsx19("dd", { children: i.cards ? /* @__PURE__ */ jsxs16("span", { "data-insp-cards": true, style: { display: "flex", flexDirection: "column", gap: 6 }, children: [
-        i.cards.map((c) => /* @__PURE__ */ jsx19(CardRow, { c, nowMs, t }, `${c.board}/${c.id}`)),
-        i.cardsMore ? /* @__PURE__ */ jsx19("small", { children: t("insp.more", i.cardsMore) }) : null
+      /* @__PURE__ */ jsx18("dt", { children: t("ux.agent.project") }),
+      /* @__PURE__ */ jsx18("dd", { children: agent.home ? /* @__PURE__ */ jsx18(ProjectChip, { slug: agent.home }) : /* @__PURE__ */ jsx18("span", { children: t("ux.agent.common") }) }),
+      /* @__PURE__ */ jsx18("dt", { children: i.cards && i.cards.length + i.cardsMore > 1 ? t("insp.cards") : t("insp.card") }),
+      /* @__PURE__ */ jsx18("dd", { children: i.cards ? /* @__PURE__ */ jsxs16("span", { "data-insp-cards": true, style: { display: "flex", flexDirection: "column", gap: 6 }, children: [
+        i.cards.map((c) => /* @__PURE__ */ jsx18(CardRow, { c, nowMs, t }, `${c.board}/${c.id}`)),
+        i.cardsMore ? /* @__PURE__ */ jsx18("small", { children: t("insp.more", i.cardsMore) }) : null
       ] }) : i.current ? /* @__PURE__ */ jsxs16("span", { "data-insp-card": true, children: [
         /* @__PURE__ */ jsxs16("span", { className: "one", children: [
-          /* @__PURE__ */ jsx19("b", { className: "ux-mono", children: i.current.code }),
+          /* @__PURE__ */ jsx18("b", { className: "ux-mono", children: i.current.code }),
           i.current.title && i.current.title !== i.current.code ? ` ${i.current.title}` : ""
         ] }),
-        i.current.startedMs ? /* @__PURE__ */ jsx19("small", { children: formatSpan(nowMs - i.current.startedMs) }) : null
-      ] }) : /* @__PURE__ */ jsx19("span", { children: boardsKnown(office) ? t("insp.noCard") : t("panel.needsAgentHalf") }) }),
-      /* @__PURE__ */ jsx19("dt", { children: t("insp.session") }),
-      /* @__PURE__ */ jsx19("dd", { children: i.session ? /* @__PURE__ */ jsxs16("span", { children: [
-        /* @__PURE__ */ jsx19("span", { className: "one", children: i.session.title || t(untitledKey(i.session)) }),
-        i.session.ms ? /* @__PURE__ */ jsx19("small", { children: t.ago(i.session.ms) }) : null
-      ] }) : /* @__PURE__ */ jsx19("span", { children: t("insp.noSession") }) }),
-      ml ? /* @__PURE__ */ jsxs16(Fragment12, { children: [
-        /* @__PURE__ */ jsx19("dt", { children: t("insp.model") }),
-        /* @__PURE__ */ jsxs16("dd", { "data-insp-model": true, children: [
-          /* @__PURE__ */ jsxs16("span", { className: "ux-mono ux-mv", "data-insp-model-used": true, children: [
-            ml.imposedBy !== null ? /* @__PURE__ */ jsx19(PixelBadge, { size: 10 }) : null,
-            " ",
-            ml.shown
-          ] }),
-          ml.imposedBy !== null ? /* @__PURE__ */ jsx19("span", { className: "ux-mi", "data-insp-model-on": true, children: t("insp.modelImposed", ml.imposedBy) }) : null,
-          /* @__PURE__ */ jsx19("small", { className: "ux-mono", "data-insp-model-default": true, children: t("insp.modelDefault", ml.default) }),
-          ml.actual ? /* @__PURE__ */ jsx19("small", { className: "ux-mono", "data-insp-model-actual": true, children: t("insp.modelActual", ml.actual) }) : null
-        ] })
-      ] }) : null,
-      /* @__PURE__ */ jsx19(DescriptionRow, { agent: i.name, description: bot?.description ?? "", cut: bot?.cut === true, isDefault: bot?.isDefault === true, orders }),
+        i.current.startedMs ? /* @__PURE__ */ jsx18("small", { children: formatSpan(nowMs - i.current.startedMs) }) : null
+      ] }) : /* @__PURE__ */ jsx18("span", { children: boardsKnown(office) ? t("insp.noCard") : t("panel.needsAgentHalf") }) }),
+      /* @__PURE__ */ jsx18("dt", { children: t("insp.session") }),
+      /* @__PURE__ */ jsx18("dd", { children: i.session ? /* @__PURE__ */ jsxs16("span", { children: [
+        /* @__PURE__ */ jsx18("span", { className: "one", children: i.session.title || t(untitledKey(i.session)) }),
+        i.session.ms ? /* @__PURE__ */ jsx18("small", { children: t.ago(i.session.ms) }) : null
+      ] }) : /* @__PURE__ */ jsx18("span", { children: t("insp.noSession") }) }),
+      /* @__PURE__ */ jsx18("dt", { children: t("insp.model") }),
+      /* @__PURE__ */ jsx18("dd", { "data-insp-model": true, children: /* @__PURE__ */ jsx18("span", { className: "ux-mono ux-mv", children: i.model || "—" }) }),
+      /* @__PURE__ */ jsx18(DescriptionRow, { agent: i.name, description: bot?.description ?? "", cut: bot?.cut === true, isDefault: bot?.isDefault === true, orders }),
       i.grade ? /* @__PURE__ */ jsxs16(Fragment12, { children: [
-        /* @__PURE__ */ jsx19("dt", { children: t("insp.grade") }),
-        /* @__PURE__ */ jsx19("dd", { "data-insp-grade": true, children: i.grade })
+        /* @__PURE__ */ jsx18("dt", { children: t("insp.grade") }),
+        /* @__PURE__ */ jsx18("dd", { "data-insp-grade": true, children: i.grade })
       ] }) : null,
       i.skills.length ? /* @__PURE__ */ jsxs16(Fragment12, { children: [
-        /* @__PURE__ */ jsx19("dt", { children: t("insp.skills") }),
-        /* @__PURE__ */ jsx19("dd", { "data-insp-skills": true, children: /* @__PURE__ */ jsxs16("span", { className: "ux-chips", children: [
-          i.skills.map((s) => /* @__PURE__ */ jsx19("span", { className: "ux-chip2", title: s.category || void 0, children: /* @__PURE__ */ jsx19("span", { children: s.name }) }, s.name)),
+        /* @__PURE__ */ jsx18("dt", { children: t("insp.skills") }),
+        /* @__PURE__ */ jsx18("dd", { "data-insp-skills": true, children: /* @__PURE__ */ jsxs16("span", { className: "ux-chips", children: [
+          i.skills.map((s) => /* @__PURE__ */ jsx18("span", { className: "ux-chip2", title: s.category || void 0, children: /* @__PURE__ */ jsx18("span", { children: s.name }) }, s.name)),
           i.skillsMore ? /* @__PURE__ */ jsxs16("span", { className: "ux-chip2", children: [
             "+",
             i.skillsMore
@@ -19775,22 +19730,22 @@ function AgentTab({ office, agent, sceneAgent, sceneBy, history, nowMs, onOpen, 
         ] }) })
       ] }) : null,
       outfit.kind === "model" ? /* @__PURE__ */ jsxs16(Fragment12, { children: [
-        /* @__PURE__ */ jsx19("dt", { children: t("insp.role") }),
-        /* @__PURE__ */ jsx19("dd", { "data-insp-role": true, children: /* @__PURE__ */ jsxs16("small", { "data-insp-outfit": "model", children: [
+        /* @__PURE__ */ jsx18("dt", { children: t("insp.role") }),
+        /* @__PURE__ */ jsx18("dd", { "data-insp-role": true, children: /* @__PURE__ */ jsxs16("small", { "data-insp-outfit": "model", children: [
           t("llm.outfits.tip"),
           ". ",
           t("llm.outfits.source", outfit.at ? t.ago(outfit.at) : "")
         ] }) })
       ] }) : null
     ] }),
-    /* @__PURE__ */ jsx19("style", { children: LM_CSS }),
+    /* @__PURE__ */ jsx18("style", { children: LM_CSS }),
     /* @__PURE__ */ jsxs16("div", { className: "ux-ag-act", children: [
-      /* @__PURE__ */ jsx19(WhyButton, { className: `ux-b${i.waiting.length ? "" : " pri"}`, reason: canOpen ? "" : why, title: why, onGo: () => onOpen(i.name), "data-insp-open": true, children: t("insp.open") }),
+      /* @__PURE__ */ jsx18(WhyButton, { className: `ux-b${i.waiting.length ? "" : " pri"}`, reason: canOpen ? "" : why, title: why, onGo: () => onOpen(i.name), "data-insp-open": true, children: t("insp.open") }),
       openKanban2 ? /* @__PURE__ */ jsxs16("button", { type: "button", className: "ux-b", onClick: () => openKanban2(), children: [
-        /* @__PURE__ */ jsx19(Icon, { name: "ext", size: 14 }),
+        /* @__PURE__ */ jsx18(Icon, { name: "ext", size: 14 }),
         t("ux.prj.kanban")
       ] }) : null,
-      canOpen ? null : /* @__PURE__ */ jsx19("small", { className: "ux-ag-nos", "data-insp-nosession": true, children: why })
+      canOpen ? null : /* @__PURE__ */ jsx18("small", { className: "ux-ag-nos", "data-insp-nosession": true, children: why })
     ] })
   ] });
 }
@@ -19803,7 +19758,7 @@ import { useCallback as useCallback6, useLayoutEffect as useLayoutEffect7, useRe
 
 // src/ui/DecisionCard.jsx
 import { useId as useId13, useLayoutEffect as useLayoutEffect6, useRef as useRef17, useState as useState15 } from "react";
-import { Fragment as Fragment13, jsx as jsx20, jsxs as jsxs17 } from "react/jsx-runtime";
+import { Fragment as Fragment13, jsx as jsx19, jsxs as jsxs17 } from "react/jsx-runtime";
 function Clamped({ text: text3, className, tip, more, less, button, children }) {
   const id = useId13();
   const ref = useRef17(null);
@@ -19824,7 +19779,7 @@ function Clamped({ text: text3, className, tip, more, less, button, children }) 
       children,
       text3
     ] }),
-    cut3 || whole ? /* @__PURE__ */ jsx20("button", { type: "button", className: "ux-lnk ux-dc-more", ...button, "aria-expanded": whole, "aria-controls": id, onClick: () => setWhole((v) => !v), children: whole ? less : more }) : null
+    cut3 || whole ? /* @__PURE__ */ jsx19("button", { type: "button", className: "ux-lnk ux-dc-more", ...button, "aria-expanded": whole, "aria-controls": id, onClick: () => setWhole((v) => !v), children: whole ? less : more }) : null
   ] });
 }
 function DecisionFrame({ id, attrs = {}, board, grouped, filtered = false, kind, code, title, summary: summary2, reason = null, detail = null, holds = null, sinceMs, ageTip, nowMs, agent, whoText: whoText2 = null, sceneAgent, open, target: target2, unverified, children, t }) {
@@ -19833,39 +19788,39 @@ function DecisionFrame({ id, attrs = {}, board, grouped, filtered = false, kind,
   const role = sceneAgent ? t(`role.${roleOf(sceneAgent).role || "none"}`) : "";
   const who = agent || t("inbox.unassigned");
   const chip = !grouped && !filtered;
-  const mark = kind === "approval" ? /* @__PURE__ */ jsx20("span", { className: "ux-kind", children: t("ux.dec.approval") }) : code ? /* @__PURE__ */ jsx20("span", { className: "code ux-mono", children: code }) : null;
+  const mark = kind === "approval" ? /* @__PURE__ */ jsx19("span", { className: "ux-kind", children: t("ux.dec.approval") }) : code ? /* @__PURE__ */ jsx19("span", { className: "code ux-mono", children: code }) : null;
   return /* @__PURE__ */ jsxs17("li", { className: `ux-dc${target2 ? " target" : ""}`, style, "data-decision": id, "data-kind": kind, "data-board": board || void 0, "data-unverified": unverified ? "" : void 0, "data-target": target2 ? "" : void 0, ...attrs, children: [
     chip || mark ? /* @__PURE__ */ jsxs17("div", { className: "ux-dc-top", children: [
-      chip ? /* @__PURE__ */ jsx20(ProjectChip, { slug: board, label: t("ux.dec.project") }) : null,
+      chip ? /* @__PURE__ */ jsx19(ProjectChip, { slug: board, label: t("ux.dec.project") }) : null,
       mark
-    ] }) : (grouped || filtered) && board ? /* @__PURE__ */ jsx20("span", { className: "ux-vh", children: board }) : null,
+    ] }) : (grouped || filtered) && board ? /* @__PURE__ */ jsx19("span", { className: "ux-vh", children: board }) : null,
     /* @__PURE__ */ jsxs17("div", { className: "ux-dc-th", children: [
-      /* @__PURE__ */ jsx20("div", { className: "ux-dc-tt", children: /* @__PURE__ */ jsx20(Clamped, { text: title, className: "ux-dc-t", tip: title, more: t("ux.dec.more"), less: t("ux.dec.less"), button: { "data-dc-more": "" } }) }),
+      /* @__PURE__ */ jsx19("div", { className: "ux-dc-tt", children: /* @__PURE__ */ jsx19(Clamped, { text: title, className: "ux-dc-t", tip: title, more: t("ux.dec.more"), less: t("ux.dec.less"), button: { "data-dc-more": "" } }) }),
       open
     ] }),
-    summary2 ? /* @__PURE__ */ jsx20("p", { className: "ux-dc-s", "data-approval-summary": true, children: summary2 }) : null,
+    summary2 ? /* @__PURE__ */ jsx19("p", { className: "ux-dc-s", "data-approval-summary": true, children: summary2 }) : null,
     detail,
-    reason ? /* @__PURE__ */ jsx20(Clamped, { text: reason, className: "ux-dc-r", more: t("ux.dec.reasonMore"), less: t("ux.dec.reasonLess"), button: { "data-dc-more-reason": "" }, children: /* @__PURE__ */ jsxs17("span", { className: "ux-vh", children: [
+    reason ? /* @__PURE__ */ jsx19(Clamped, { text: reason, className: "ux-dc-r", more: t("ux.dec.reasonMore"), less: t("ux.dec.reasonLess"), button: { "data-dc-more-reason": "" }, children: /* @__PURE__ */ jsxs17("span", { className: "ux-vh", children: [
       t("ux.dec.reason"),
       " "
     ] }) }) : null,
     holds ? /* @__PURE__ */ jsxs17("p", { className: "ux-dc-holds", "data-holds": true, title: holds.tip, children: [
-      /* @__PURE__ */ jsx20(StateIcon, { state: "queued" }),
-      /* @__PURE__ */ jsx20("span", { children: holds.text }),
+      /* @__PURE__ */ jsx19(StateIcon, { state: "queued" }),
+      /* @__PURE__ */ jsx19("span", { children: holds.text }),
       holds.names.length ? /* @__PURE__ */ jsxs17("span", { className: "nm", children: [
         holds.names.join(", "),
         holds.more ? ` ${t("queue.more", holds.more)}` : ""
       ] }) : null
     ] }) : null,
     /* @__PURE__ */ jsxs17("div", { className: "ux-dc-who", children: [
-      sceneAgent ? /* @__PURE__ */ jsx20(Portrait, { agent: sceneAgent }) : null,
-      /* @__PURE__ */ jsx20("span", { className: "nm", children: whoText2 ?? who }),
+      sceneAgent ? /* @__PURE__ */ jsx19(Portrait, { agent: sceneAgent }) : null,
+      /* @__PURE__ */ jsx19("span", { className: "nm", children: whoText2 ?? who }),
       role && !whoText2 ? /* @__PURE__ */ jsxs17("span", { className: "role", children: [
         "· ",
         role
       ] }) : null,
       sinceMs != null ? /* @__PURE__ */ jsxs17("span", { className: `ux-age${old ? " old" : ""}`, title: ageTip, "data-age": true, children: [
-        /* @__PURE__ */ jsx20(Icon, { name: "clock", size: 14 }),
+        /* @__PURE__ */ jsx19(Icon, { name: "clock", size: 14 }),
         shortAge(nowMs - sinceMs, t("ux.dec.day"))
       ] }) : null
     ] }),
@@ -19874,7 +19829,7 @@ function DecisionFrame({ id, attrs = {}, board, grouped, filtered = false, kind,
 }
 
 // src/ui/Approvals.jsx
-import { jsx as jsx21, jsxs as jsxs18 } from "react/jsx-runtime";
+import { jsx as jsx20, jsxs as jsxs18 } from "react/jsx-runtime";
 function CommandBlock({ req, choice, read: read2, onRead, t }) {
   const panel = commandPanel(req, choice);
   const box2 = useRef18(null);
@@ -19898,10 +19853,10 @@ function CommandBlock({ req, choice, read: read2, onRead, t }) {
   if (!panel) return null;
   const id = `oc-cmd-${req.requestId}`;
   return /* @__PURE__ */ jsxs18("div", { className: "ux-cmd", "data-approval-command": true, children: [
-    /* @__PURE__ */ jsx21("p", { id, className: "lbl", children: t("approvals.commandLabel") }),
-    panel.missing ? /* @__PURE__ */ jsx21("p", { className: "fine", "data-approval-command-missing": true, children: t("approvals.commandMissing") }) : /* @__PURE__ */ jsx21("pre", { className: "ux-cmd-x ux-mono", ref: box2, tabIndex: 0, role: "group", "aria-labelledby": id, onScroll: check, children: panel.text }),
-    panel.cut ? /* @__PURE__ */ jsx21("p", { className: "fine", "data-approval-command-cut": true, children: t("approvals.commandCut") }) : null,
-    !panel.missing && !read2 ? /* @__PURE__ */ jsx21("p", { className: "fine", role: "status", "data-approval-command-scroll": true, children: t("approvals.commandScroll") }) : null
+    /* @__PURE__ */ jsx20("p", { id, className: "lbl", children: t("approvals.commandLabel") }),
+    panel.missing ? /* @__PURE__ */ jsx20("p", { className: "fine", "data-approval-command-missing": true, children: t("approvals.commandMissing") }) : /* @__PURE__ */ jsx20("pre", { className: "ux-cmd-x ux-mono", ref: box2, tabIndex: 0, role: "group", "aria-labelledby": id, onScroll: check, children: panel.text }),
+    panel.cut ? /* @__PURE__ */ jsx20("p", { className: "fine", "data-approval-command-cut": true, children: t("approvals.commandCut") }) : null,
+    !panel.missing && !read2 ? /* @__PURE__ */ jsx20("p", { className: "fine", role: "status", "data-approval-command-scroll": true, children: t("approvals.commandScroll") }) : null
   ] });
 }
 function ApprovalRow({ row, orders, nowMs, grouped, filtered = false, sceneAgent, open, onModelFollowUp, t }) {
@@ -19929,7 +19884,7 @@ function ApprovalRow({ row, orders, nowMs, grouped, filtered = false, sceneAgent
       onClick: () => orders.requestApproval(req, c),
       children: [
         t(`approvals.choice.${c}`),
-        /* @__PURE__ */ jsx21(RiskDot, { risk: choiceRisk(c), t })
+        /* @__PURE__ */ jsx20(RiskDot, { risk: choiceRisk(c), t })
       ]
     },
     c
@@ -19948,7 +19903,7 @@ function ApprovalRow({ row, orders, nowMs, grouped, filtered = false, sceneAgent
       kind: "approval",
       title: where,
       summary: req.summary || t("approvals.noSummary"),
-      detail: firstLine ? /* @__PURE__ */ jsx21("p", { className: "ux-dc-c ux-mono", "data-approval-command-line": true, children: firstLine }) : null,
+      detail: firstLine ? /* @__PURE__ */ jsx20("p", { className: "ux-dc-c ux-mono", "data-approval-command-line": true, children: firstLine }) : null,
       sinceMs: req.firstSeenMs,
       ageTip: t("approvals.asked", t.ago(req.firstSeenMs)),
       nowMs,
@@ -19959,19 +19914,27 @@ function ApprovalRow({ row, orders, nowMs, grouped, filtered = false, sceneAgent
       unverified: req.unverified,
       t,
       children: [
-        req.unverified ? /* @__PURE__ */ jsx21("span", { className: "ux-kind", "data-approval-unverified": true, title: t("approvals.unverifiedTip"), children: t("approvals.unverified") }) : null,
-        allowed.map((c) => /* @__PURE__ */ jsx21("span", { id: `oc-ch-${req.requestId}-${c}`, className: "ux-vh", children: t(`approvals.explain.${c}`) }, c)),
+        req.unverified ? /* @__PURE__ */ jsx20("span", { className: "ux-kind", "data-approval-unverified": true, title: t("approvals.unverifiedTip"), children: t("approvals.unverified") }) : null,
+        allowed.map((c) => /* @__PURE__ */ jsx20("span", { id: `oc-ch-${req.requestId}-${c}`, className: "ux-vh", children: t(`approvals.explain.${c}`) }, c)),
         !showConfirm ? /* @__PURE__ */ jsxs18("div", { className: "ux-dc-o", role: "group", "aria-label": t("approvals.choicesLabel", who), children: [
           main.map(button),
-          rest3.length ? /* @__PURE__ */ jsx21("button", { type: "button", className: "ux-b sm ico more", "aria-expanded": more, "aria-label": t("ux.dec.moreChoices"), onClick: () => setMore((v) => !v), children: /* @__PURE__ */ jsx21(Icon, { name: "more", size: 14 }) }) : null
+          rest3.length ? /* @__PURE__ */ jsx20("button", { type: "button", className: "ux-b sm ico more", "aria-expanded": more, "aria-label": t("ux.dec.moreChoices"), onClick: () => setMore((v) => !v), children: /* @__PURE__ */ jsx20(Icon, { name: "more", size: 14 }) }) : null
         ] }) : null,
-        more && rest3.length && !showConfirm ? /* @__PURE__ */ jsx21("div", { className: "ux-ch-extra", children: rest3.map(button) }) : null,
-        locked && !showConfirm ? /* @__PURE__ */ jsx21("p", { className: "fine", "data-approval-deny-only": true, children: t(locked === "cut" ? "approvals.denyOnlyCut" : "approvals.denyOnlyMissing") }) : null,
-        showConfirm ? /* @__PURE__ */ jsx21(OrderConfirm, { orders, blocked: !read2, children: /* @__PURE__ */ jsx21(CommandBlock, { req, choice: o.choice, read: read2, onRead: setRead, t }) }) : null,
-        showProgress ? /* @__PURE__ */ jsx21(OrderProgress, { orders, onModelFollowUp }) : null
+        more && rest3.length && !showConfirm ? /* @__PURE__ */ jsx20("div", { className: "ux-ch-extra", children: rest3.map(button) }) : null,
+        locked && !showConfirm ? /* @__PURE__ */ jsx20("p", { className: "fine", "data-approval-deny-only": true, children: t(locked === "cut" ? "approvals.denyOnlyCut" : "approvals.denyOnlyMissing") }) : null,
+        showConfirm ? /* @__PURE__ */ jsx20(OrderConfirm, { orders, blocked: !read2, children: /* @__PURE__ */ jsx20(CommandBlock, { req, choice: o.choice, read: read2, onRead: setRead, t }) }) : null,
+        showProgress ? /* @__PURE__ */ jsx20(OrderProgress, { orders, onModelFollowUp }) : null
       ]
     }
   );
+}
+
+// src/ui/PixelBadge.jsx
+import { jsx as jsx21 } from "react/jsx-runtime";
+var ART = [".#.#.#.", "#######", ".#...#.", "##.#.##", ".#...#.", "#######", ".#.#.#."];
+var CELLS = ART.flatMap((row, y) => [...row].map((c, x) => c === "#" ? [x, y] : null).filter(Boolean));
+function PixelBadge({ size = 11, ...rest3 }) {
+  return /* @__PURE__ */ jsx21("svg", { className: "oc-pin", viewBox: "0 0 7 7", width: size, height: size, shapeRendering: "crispEdges", fill: "currentColor", "aria-hidden": "true", focusable: "false", ...rest3, children: CELLS.map(([x, y]) => /* @__PURE__ */ jsx21("rect", { x, y, width: "1", height: "1" }, `${x},${y}`)) });
 }
 
 // src/ui/DecisionsTab.jsx
@@ -22150,7 +22113,6 @@ var PAGE_CSS = `
 .ux-kv .one{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ux-kv small{display:block;color:${T32};font-size:11.5px}
 /* the model block: the model the work runs on, whole (it wraps), then who imposes it, then the default in grey */
-.ux-mi{display:inline-block;margin-left:8px;color:${T22};font-size:11.5px;white-space:nowrap}
 .ux-mv{overflow-wrap:anywhere}
 .ux-chips{display:flex;flex-wrap:wrap;gap:4px}
 .ux-chip2{display:inline-flex;align-items:center;height:24px;padding:0 8px;border-radius:12px;background:color-mix(in oklab, var(--foreground) 4%, ${CARD});border:1px solid ${EDGE};font-size:11.5px;max-width:100%}

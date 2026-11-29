@@ -123,17 +123,13 @@ export const es = {
     more: n => `+${n} más`,
     cards: 'Tarjetas',
     quietFor: span => `en silencio desde hace ${span}`,
-    modelImposed: (code = '') => (code ? `impuesto por ${code}` : 'impuesto por la tarjeta'),
     since: {
       working: when => `Iniciada ${when}`,
       waiting: when => `Tarjeta bloqueada más antigua creada ${when}`,
       waitingBlocked: when => `Tarjeta bloqueada más antigua ${when}`,
       stale: when => `Última señal ${when}`,
       activity: when => `Última actividad ${when}`
-    },
-    modelCard: m => `Tarjeta: ${m}`,
-    modelDefault: (m = '') => (m ? `Predeterminado del bot: ${m}` : 'Predeterminado del bot: desconocido'),
-    modelActual: m => `Realmente usado: ${m}`
+    }
   },
   role: {
     none: 'Polivalente',
