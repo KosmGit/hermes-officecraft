@@ -8,7 +8,7 @@ import { badgeTip, clockText } from '../core/tips.js'
 import { outfitSource } from '../core/llm.js'
 import { posterTip } from '../core/wallart.js'
 import { createTicker, shouldAnimate } from '../core/ticker.js'
-import { anchors, backingOf, bleedOf, boardAnchors, buildBackdrop, buildBase, decorMap, dimOf, drawScene, hotspots, labelOf, layoutScene, liftOf, needsAnimation, placeLabels, project, roleOf, roomStep, spriteBoxes, toSceneModel, upscale } from '../scene/index.js'
+import { anchors, backingOf, bleedOf, boardAnchors, buildBackdrop, buildBase, decorMap, dimOf, drawScene, hotspots, labelOf, layoutScene, liftOf, needsAnimation, placeLabels, project, roleOf, roomStep, spriteBoxes, toSceneModel, upscale, withMotion } from '../scene/index.js'
 import { TW2 } from '../scene/constants.js'
 import { pileTip } from '../scene/pile.js'
 import { Ring } from './icons.jsx'
@@ -203,9 +203,11 @@ export function OfficeScene({ office, profiles, nowMs, night, selected, onSelect
     const out = roomStep(r.state, { agents: cur.model.agents, layout: cur.layout, nowMs: Date.now(), night: Boolean(cur.model.night) })
     r.state = out.state
     r.eff = out.eff
+    r.res = out.res
     r.layout = cur.layout
     r.key = out.key
     r.names = out.names
+    if (r.shown !== out.key) { r.shown = out.key; setRoomKey(out.key) }   // the page places its labels again
   }, [])
   const accentRef = useRef(null)
   const baseRef = useRef({ key: '', base: null })
@@ -216,7 +218,8 @@ export function OfficeScene({ office, profiles, nowMs, night, selected, onSelect
   const visible = usePageVisible()
   const reduced = motionReduced(motion, useMedia('(prefers-reduced-motion: reduce)'))
   const animatedRef = useRef(0)
-  const roamRef = useRef({ state: null, eff: null, layout: null, key: '', names: '' })   // the common room's walkers (src/scene/wander.js): what the last step said
+  const roamRef = useRef({ state: null, eff: null, res: null, layout: null, key: '', names: '', shown: '' })   // the common room (src/scene/room.js): what the last step said
+  const [roomKey, setRoomKey] = useState('')   // the room's key as the labels were last placed: a change re-renders the page
   const [walkers, setWalkers] = useState('')   // the names of the bots that walk now (their label waits for them at the goal)
   const [tip, setTip] = useState(null)   // { id, x, top, bottom } in stage pixels: the tooltip being shown (hover or focus)
 
@@ -265,8 +268,11 @@ export function OfficeScene({ office, profiles, nowMs, night, selected, onSelect
   const live = useRef(null)
   const dim = useMemo(() => dimOf(filter, layout), [filter, layout])   // what the project filter washes in the scene (null = nothing)
   // the common room walks live only: never in a replay or under reduced motion (both come as 'reduced'), never in sober mode, never in the classic drawing
-  const roaming = asScene && !reduced && visible && !model.classic && !model.decor?.sober && layout.lounge.seats.length > 0
+  const roaming = asScene && !reduced && visible && !model.classic && !model.decor?.sober && (layout.lounge.spots?.length || 0) > 0
   live.current = { layout, model, selected, asScene, dim, roaming }
+  // the room as it stands now: labels, hit boxes and zones are placed on it, not on the places of origin. It changes with the room's key only
+  // (somebody leaves, arrives, changes what it does), never from one image to the next: nobody walking costs nothing.
+  const roomNow = roaming && roamRef.current.res ? withMotion(layout, roamRef.current.res) : layout
   // what the page needs to know to give the scene room (src/core/page.js foldStep): the art, the free height, the mode really shown
   useEffect(() => {
     if (onFit && size.h > 0) onFit({ W: layout.W, H: layout.H, availW: size.w, availH: size.h, dpr, people, mode: view.mode })   // with the width it was read at
@@ -318,7 +324,7 @@ export function OfficeScene({ office, profiles, nowMs, night, selected, onSelect
     // the room as it stands this instant (a step of the planner, pure: the clock is read here); not roaming: the layout as it is, everyone on their place
     const r = roamRef.current
     if (cur.roaming) roomStepInto(cur, r)
-    else if (r.state) { r.state = null; r.eff = null; r.layout = null; r.key = ''; r.names = '' }
+    else if (r.state) { r.state = null; r.eff = null; r.res = null; r.layout = null; r.key = ''; r.names = ''; r.shown = ''; setRoomKey('') }
     const drawn = cur.roaming && r.eff && r.layout === cur.layout ? r.eff : cur.layout
     const px = drawScene(drawn, baseRef.current.base, { ...cur.model, markers: false, selected: cur.selected, accent: accent || cur.model.accent, dim: cur.dim }, frame, { reuse: true })   // blit copies it before the next frame
     blit(cv, px.d, cur.layout.W, cur.layout.H, artStore)
@@ -367,14 +373,17 @@ export function OfficeScene({ office, profiles, nowMs, night, selected, onSelect
   // every label is PLACED (src/scene/labels.js, pure, tested): the page only measures the labels (the font and the language
   // decide their width), gives the sprites and the decor map of the scene, and applies the answer. Never on a character, a « ! » bubble or
   // another label; as little decor as possible; a leader line when moved; no free spot -> the label folds into its dot (the selected one never).
-  const geomRef = useRef({ key: '', sprites: null, frac: null })
+  const geomRef = useRef({ key: '', skey: '', sprites: null, frac: null })
   const leadsRef = useRef(null)
   useLayoutEffect(() => {
     const hud = hudRef.current
     const stage = stageRef.current
     if (!asScene || !hud || !stage) return
+    // the sprites are boxed where the bots stand now (the room's key), the decor is the layout's: the key of the room is in the key of the boxes only
     const gkey = `${baseKey(layout, model)}|${baseRef.current.base ? 1 : 0}`
-    if (geomRef.current.key !== gkey) geomRef.current = { key: gkey, sprites: spriteBoxes(layout, HUD_SPRITES), frac: decorMap(layout, baseRef.current.base?.d || null) }
+    const skey = `${gkey}|${roomKey}`
+    if (geomRef.current.key !== gkey) geomRef.current = { key: gkey, skey: '', sprites: null, frac: decorMap(layout, baseRef.current.base?.d || null) }
+    if (geomRef.current.skey !== skey) { geomRef.current.skey = skey; geomRef.current.sprites = spriteBoxes(roomNow, HUD_SPRITES) }
     const { sprites, frac } = geomRef.current
     const stations = [...hud.querySelectorAll('[data-agent]')]
     const zones = [...hud.querySelectorAll('[data-zone]')]
@@ -461,7 +470,7 @@ export function OfficeScene({ office, profiles, nowMs, night, selected, onSelect
       if (spot.lift) b.style.setProperty('--lift', `${spot.lift}px`)
       placed.push(spot.m)
     }
-  }, [asScene, layout, S, view.dense, view.compact, office, nowMs, t, selected, grades, thoughts, filter])
+  }, [asScene, layout, roomKey, S, view.dense, view.compact, office, nowMs, t, selected, grades, thoughts, filter])
 
   const fire = (fn, name) => () => { if (typeof fn === 'function') fn(name) }
 
@@ -474,7 +483,7 @@ export function OfficeScene({ office, profiles, nowMs, night, selected, onSelect
     const src = sa ? outfitSource(roleOf(sa).why) : null
     return src?.kind === 'model' ? `${t('llm.outfits.tip')}. ${t('llm.outfits.source', src.at ? t.ago(src.at) : '')}` : undefined
   }
-  const spots = useMemo(() => hotspots(layout, model), [layout, model])
+  const spots = useMemo(() => hotspots(roomNow, model), [roomNow, model])
   const tipCtx = { readMs: readMs ?? nowMs, lang: t.lang }
   // a poster's tooltip says the milestone and its date (the data: the model drew only the picture); the other zones cite their source
   const tipFor = sp => {
@@ -519,7 +528,7 @@ export function OfficeScene({ office, profiles, nowMs, night, selected, onSelect
   if (asScene) {
     const at = (x, y) => [x * S, y * S]
     const walkerSet = new Set(walkers ? walkers.split('|') : [])
-    const stations = anchors(layout).map((a, i) => {
+    const stations = anchors(roomNow).map((a, i) => {
       const agent = byName.get(a.name)
       if (!agent) return null
       const badge = badgeBy.get(a.name) || null

@@ -22253,9 +22253,14 @@ function OfficeScene({ office, profiles, nowMs, night, selected, onSelect, onOpe
     const out = roomStep(r.state, { agents: cur.model.agents, layout: cur.layout, nowMs: Date.now(), night: Boolean(cur.model.night) });
     r.state = out.state;
     r.eff = out.eff;
+    r.res = out.res;
     r.layout = cur.layout;
     r.key = out.key;
     r.names = out.names;
+    if (r.shown !== out.key) {
+      r.shown = out.key;
+      setRoomKey(out.key);
+    }
   }, []);
   const accentRef = useRef20(null);
   const baseRef = useRef20({ key: "", base: null });
@@ -22266,7 +22271,8 @@ function OfficeScene({ office, profiles, nowMs, night, selected, onSelect, onOpe
   const visible = usePageVisible();
   const reduced = motionReduced(motion, useMedia("(prefers-reduced-motion: reduce)"));
   const animatedRef = useRef20(0);
-  const roamRef = useRef20({ state: null, eff: null, layout: null, key: "", names: "" });
+  const roamRef = useRef20({ state: null, eff: null, res: null, layout: null, key: "", names: "", shown: "" });
+  const [roomKey, setRoomKey] = useState19("");
   const [walkers, setWalkers] = useState19("");
   const [tip, setTip] = useState19(null);
   useLayoutEffect8(() => {
@@ -22304,8 +22310,9 @@ function OfficeScene({ office, profiles, nowMs, night, selected, onSelect, onOpe
   const faceBy = useMemo11(() => new Map(model.agents.map((a) => [a.name, a])), [model]);
   const live = useRef20(null);
   const dim = useMemo11(() => dimOf(filter, layout2), [filter, layout2]);
-  const roaming = asScene && !reduced && visible && !model.classic && !model.decor?.sober && layout2.lounge.seats.length > 0;
+  const roaming = asScene && !reduced && visible && !model.classic && !model.decor?.sober && (layout2.lounge.spots?.length || 0) > 0;
   live.current = { layout: layout2, model, selected, asScene, dim, roaming };
+  const roomNow = roaming && roamRef.current.res ? withMotion(layout2, roamRef.current.res) : layout2;
   useEffect16(() => {
     if (onFit && size.h > 0) onFit({ W: layout2.W, H: layout2.H, availW: size.w, availH: size.h, dpr, people, mode: view.mode });
   }, [onFit, layout2.W, layout2.H, size.w, size.h, dpr, people, view.mode]);
@@ -22354,9 +22361,12 @@ function OfficeScene({ office, profiles, nowMs, night, selected, onSelect, onOpe
     else if (r.state) {
       r.state = null;
       r.eff = null;
+      r.res = null;
       r.layout = null;
       r.key = "";
       r.names = "";
+      r.shown = "";
+      setRoomKey("");
     }
     const drawn = cur.roaming && r.eff && r.layout === cur.layout ? r.eff : cur.layout;
     const px = drawScene(drawn, baseRef.current.base, { ...cur.model, markers: false, selected: cur.selected, accent: accent || cur.model.accent, dim: cur.dim }, frame, { reuse: true });
@@ -22401,14 +22411,19 @@ function OfficeScene({ office, profiles, nowMs, night, selected, onSelect, onOpe
     ticker.start();
     return () => ticker.stop();
   }, [animate, paint]);
-  const geomRef = useRef20({ key: "", sprites: null, frac: null });
+  const geomRef = useRef20({ key: "", skey: "", sprites: null, frac: null });
   const leadsRef = useRef20(null);
   useLayoutEffect8(() => {
     const hud = hudRef.current;
     const stage = stageRef.current;
     if (!asScene || !hud || !stage) return;
     const gkey = `${baseKey(layout2, model)}|${baseRef.current.base ? 1 : 0}`;
-    if (geomRef.current.key !== gkey) geomRef.current = { key: gkey, sprites: spriteBoxes(layout2, HUD_SPRITES), frac: decorMap(layout2, baseRef.current.base?.d || null) };
+    const skey = `${gkey}|${roomKey}`;
+    if (geomRef.current.key !== gkey) geomRef.current = { key: gkey, skey: "", sprites: null, frac: decorMap(layout2, baseRef.current.base?.d || null) };
+    if (geomRef.current.skey !== skey) {
+      geomRef.current.skey = skey;
+      geomRef.current.sprites = spriteBoxes(roomNow, HUD_SPRITES);
+    }
     const { sprites, frac } = geomRef.current;
     const stations = [...hud.querySelectorAll("[data-agent]")];
     const zones = [...hud.querySelectorAll("[data-zone]")];
@@ -22510,7 +22525,7 @@ function OfficeScene({ office, profiles, nowMs, night, selected, onSelect, onOpe
       if (spot.lift) b.style.setProperty("--lift", `${spot.lift}px`);
       placed.push(spot.m);
     }
-  }, [asScene, layout2, S, view.dense, view.compact, office, nowMs, t, selected, grades, thoughts, filter]);
+  }, [asScene, layout2, roomKey, S, view.dense, view.compact, office, nowMs, t, selected, grades, thoughts, filter]);
   const fire = (fn, name) => () => {
     if (typeof fn === "function") fn(name);
   };
@@ -22521,7 +22536,7 @@ function OfficeScene({ office, profiles, nowMs, night, selected, onSelect, onOpe
     const src = sa ? outfitSource(roleOf(sa).why) : null;
     return src?.kind === "model" ? `${t("llm.outfits.tip")}. ${t("llm.outfits.source", src.at ? t.ago(src.at) : "")}` : void 0;
   };
-  const spots = useMemo11(() => hotspots(layout2, model), [layout2, model]);
+  const spots = useMemo11(() => hotspots(roomNow, model), [roomNow, model]);
   const tipCtx = { readMs: readMs ?? nowMs, lang: t.lang };
   const tipFor = (sp) => {
     if (sp.kind !== "poster") return spotTip(sp, office, tipCtx);
@@ -22575,7 +22590,7 @@ function OfficeScene({ office, profiles, nowMs, night, selected, onSelect, onOpe
   if (asScene) {
     const at = (x, y) => [x * S, y * S];
     const walkerSet = new Set(walkers ? walkers.split("|") : []);
-    const stations = anchors(layout2).map((a, i) => {
+    const stations = anchors(roomNow).map((a, i) => {
       const agent = byName2.get(a.name);
       if (!agent) return null;
       const badge = badgeBy.get(a.name) || null;
