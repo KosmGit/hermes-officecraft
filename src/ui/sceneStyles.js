@@ -24,6 +24,7 @@ export const SCENE_CSS = `
 .oc-stage canvas{display:block;image-rendering:pixelated;image-rendering:crisp-edges}
 .oc-hud{position:absolute;inset:0;pointer-events:none}
 .oc-station{position:absolute;pointer-events:auto;border:0;background:transparent;padding:0;cursor:pointer;border-radius:10px;font:inherit;color:var(--foreground)}
+.oc-station[data-walking]:not([aria-pressed="true"]){visibility:hidden}
 .oc-station:focus-visible,.oc-lrow:focus-visible{outline:2px solid var(--ui-accent);outline-offset:2px}
 .oc-chip{position:absolute;left:50%;bottom:calc(100% + 2px);transform:translateX(-50%);display:inline-flex;align-items:center;gap:5px;padding:1px 7px 1px 5px;border-radius:999px;font-size:11px;font-weight:600;white-space:nowrap;
   background:${CARD};border:1px solid ${EDGE};color:var(--foreground);box-shadow:${SHADOW};backdrop-filter:blur(3px);transition:transform .15s ease;z-index:1}

@@ -12,6 +12,7 @@ export { DOT, decorMap, labelOf, labelRank, onCharacters, overlappingPairs, plac
 export { WASH_ALPHA, podArea } from './draw.js'
 export { buildBase } from './base.js'
 export { drawScene } from './draw.js'
+export { wanderStep, withMotion } from './wander.js'
 export { FACE_SIZE, face, portrait } from './portrait.js'
 export { STATE_ICONS, STATE_ICON_SIZE, stateIconCells } from './stateicons.js'
 export { backingOf, fitScale, liftOf, LIST_BELOW, upscale } from './fit.js'

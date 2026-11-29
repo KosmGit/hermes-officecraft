@@ -533,6 +533,7 @@ export function restPose(a, sp, night, epoch = 0) {
  */
 const MOTIONS = new WeakMap()
 export function withMotion(layout, res) {
+  if (!res.bots.size) return layout   // no room to move in (the first drawing): the layout as it is
   let per = MOTIONS.get(layout)
   if (!per) { per = new Map(); MOTIONS.set(layout, per) }
   let eff = per.get(res.key)

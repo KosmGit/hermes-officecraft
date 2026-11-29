@@ -8,7 +8,7 @@ import { badgeTip, clockText } from '../core/tips.js'
 import { outfitSource } from '../core/llm.js'
 import { posterTip } from '../core/wallart.js'
 import { createTicker, shouldAnimate } from '../core/ticker.js'
-import { anchors, backingOf, bleedOf, boardAnchors, buildBackdrop, buildBase, decorMap, dimOf, drawScene, hotspots, labelOf, layoutScene, liftOf, needsAnimation, placeLabels, project, roleOf, spriteBoxes, toSceneModel, upscale } from '../scene/index.js'
+import { anchors, backingOf, bleedOf, boardAnchors, buildBackdrop, buildBase, decorMap, dimOf, drawScene, hotspots, labelOf, layoutScene, liftOf, needsAnimation, placeLabels, project, roleOf, spriteBoxes, toSceneModel, upscale, wanderStep, withMotion } from '../scene/index.js'
 import { TW2 } from '../scene/constants.js'
 import { pileTip } from '../scene/pile.js'
 import { Ring } from './icons.jsx'
@@ -198,6 +198,15 @@ export function OfficeScene({ office, profiles, nowMs, night, selected, onSelect
   const stageRef = useRef(null)
   const canvasRef = useRef(null)
   const hudRef = useRef(null)
+  // one step of the common room (src/scene/wander.js) into `r`: the layout it makes, the key of where everybody stands, the names of the walkers
+  const roomStep = useCallback((cur, r) => {
+    const res = wanderStep(cur.model.agents, cur.layout, Date.now(), r.layout === cur.layout ? r.prev : null, { night: Boolean(cur.model.night) })
+    r.prev = res.prev
+    r.eff = withMotion(cur.layout, res)
+    r.layout = cur.layout
+    r.key = res.key
+    r.names = res.walkers.map(w => w.name).sort().join('|')
+  }, [])
   const accentRef = useRef(null)
   const baseRef = useRef({ key: '', base: null })
   const frameRef = useRef(0)
@@ -207,6 +216,8 @@ export function OfficeScene({ office, profiles, nowMs, night, selected, onSelect
   const visible = usePageVisible()
   const reduced = motionReduced(motion, useMedia('(prefers-reduced-motion: reduce)'))
   const animatedRef = useRef(0)
+  const roamRef = useRef({ prev: null, eff: null, layout: null, key: '', names: '' })   // the common room's walkers (src/scene/wander.js): what the last step said
+  const [walkers, setWalkers] = useState('')   // the names of the bots that walk now (their label waits for them at the goal)
   const [tip, setTip] = useState(null)   // { id, x, top, bottom } in stage pixels: the tooltip being shown (hover or focus)
 
   // the box this component may fill, measured (content box: padding already removed)
@@ -253,7 +264,9 @@ export function OfficeScene({ office, profiles, nowMs, night, selected, onSelect
   // latest values for the frame painter (it runs from a timer, outside React's render)
   const live = useRef(null)
   const dim = useMemo(() => dimOf(filter, layout), [filter, layout])   // what the project filter washes in the scene (null = nothing)
-  live.current = { layout, model, selected, asScene, dim }
+  // the common room walks live only: never in a replay or under reduced motion (both come as 'reduced'), never in sober mode, never in the classic drawing
+  const roaming = asScene && !reduced && visible && !model.classic && !model.decor?.sober && layout.lounge.seats.length > 0
+  live.current = { layout, model, selected, asScene, dim, roaming }
   // what the page needs to know to give the scene room (src/core/page.js foldStep): the art, the free height, the mode really shown
   useEffect(() => {
     if (onFit && size.h > 0) onFit({ W: layout.W, H: layout.H, availW: size.w, availH: size.h, dpr, people, mode: view.mode })   // with the width it was read at
@@ -295,14 +308,19 @@ export function OfficeScene({ office, profiles, nowMs, night, selected, onSelect
     exportRef.current = () => postcardBuffer(live.current.layout, live.current.model)
     return () => { exportRef.current = null }
   }, [exportRef])
-  const paint = useCallback((frame, animated = false) => {
+  const paint = useCallback((frame, animated = false) => {   // eslint-disable-line react-hooks/exhaustive-deps
     const cur = live.current
     const cv = canvasRef.current
     if (!cur?.asScene || !cv || document.hidden) return   // a hidden page paints nothing; becoming visible repaints (effect below)
     const key = baseKey(cur.layout, cur.model)
     if (baseRef.current.key !== key) baseRef.current = { key, base: buildBase(cur.layout, cur.model) }
     const accent = (accentRef.current && readAccent(accentRef.current)) || undefined
-    const px = drawScene(cur.layout, baseRef.current.base, { ...cur.model, markers: false, selected: cur.selected, accent: accent || cur.model.accent, dim: cur.dim }, frame, { reuse: true })   // blit copies it before the next frame
+    // the room as it stands this instant (a step of the planner, pure: the clock is read here); not roaming: the layout as it is, everyone on their place
+    const r = roamRef.current
+    if (cur.roaming) roomStep(cur, r)
+    else if (r.prev) { r.prev = null; r.eff = null; r.layout = null; r.key = '' }
+    const drawn = cur.roaming && r.eff && r.layout === cur.layout ? r.eff : cur.layout
+    const px = drawScene(drawn, baseRef.current.base, { ...cur.model, markers: false, selected: cur.selected, accent: accent || cur.model.accent, dim: cur.dim }, frame, { reuse: true })   // blit copies it before the next frame
     blit(cv, px.d, cur.layout.W, cur.layout.H, artStore)
     paintedRef.current += 1
     cv.dataset.frames = String(paintedRef.current)
@@ -316,8 +334,25 @@ export function OfficeScene({ office, profiles, nowMs, night, selected, onSelect
     if (asScene) paint(frameRef.current)
   }, [asScene, paint, layout, model, selected, S, visible, dim, back.w, back.h])
 
+  // someone walks: the images follow at the ticker's pace; nobody walks: one look a second at the planner (a turn comes up, a pose changes), a repaint only then
+  useEffect(() => {
+    if (!roaming) { setWalkers(''); return undefined }
+    const look = () => {
+      if (document.hidden) return
+      const r = roamRef.current
+      const was = r.key
+      roomStep(live.current, r)
+      const now = r.names
+      setWalkers(prev => (prev === now ? prev : now))
+      if (!now && r.key !== was) paint(frameRef.current)
+    }
+    look()
+    const id = setInterval(look, 1000)
+    return () => clearInterval(id)
+  }, [roaming, layout, model, paint])
+
   // motion only when a fact needs it (never hidden, never reduced motion); one local timer, cleared on every exit
-  const animate = shouldAnimate({ needs: needsAnimation(model), visible, reducedMotion: reduced }) && asScene
+  const animate = shouldAnimate({ needs: needsAnimation(model) || (roaming && walkers !== ''), visible, reducedMotion: reduced }) && asScene
   useEffect(() => {
     if (!animate) return undefined
     const ticker = createTicker({
@@ -483,6 +518,7 @@ export function OfficeScene({ office, profiles, nowMs, night, selected, onSelect
   let body = null
   if (asScene) {
     const at = (x, y) => [x * S, y * S]
+    const walkerSet = new Set(walkers ? walkers.split('|') : [])
     const stations = anchors(layout).map((a, i) => {
       const agent = byName.get(a.name)
       if (!agent) return null
@@ -497,6 +533,7 @@ export function OfficeScene({ office, profiles, nowMs, night, selected, onSelect
           key={a.name}
           type="button"
           className={`oc-station oc-s-${agent.state}${below ? ' oc-below' : ''}`}
+          data-walking={walkerSet.has(a.name) ? '' : undefined}
           data-agent={a.name}
           data-state={agent.state}
           data-model-badge={badge ? '' : undefined}
