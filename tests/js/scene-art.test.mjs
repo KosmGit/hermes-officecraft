@@ -175,17 +175,33 @@ test('a portrait does not depend on the style the scene drew last (the palette i
 
 // ---------- states that read without colour ----------
 
-test('postures: idle leans back hands behind the head under a still « zz », stale hangs its head, new is a jacket on an empty chair', () => {
+test('postures: only a sleeping bot has the still « zz » (an activity says it does not work), stale hangs its head, new is a jacket on an empty chair', () => {
   const dy = k => (k >> 9) - 128
   const dx = k => (k & 511) - 256
-  const spr = (state, facing = 'front', f = 0, kind, extra = {}) => agentSprite({ ...agent('echo', state, 'b0'), ...extra }, facing, f, kind, { art: true, marker: false })
+  const spr = (state, facing = 'front', f = 0, kind, extra = {}, pose = undefined) => agentSprite({ ...agent('echo', state, 'b0'), ...extra }, facing, f, kind, { art: true, marker: false, pose })
   const top = s => Math.min(...[...s.m.keys()].map(dy))
   const wide = s => Math.max(...[...s.m.keys()].filter(k => dy(k) > -26 && dy(k) < -8).map(k => Math.abs(dx(k))))
+  const zz = s => [...s.m.values()].some(c => c[0] === 223 && c[1] === 230 && c[2] === 245)
   for (const facing of ['front', 'back']) {
-    const idle = spr('idle', facing)
     const active = spr('active', facing)
-    assert.ok(wide(idle) > wide(active), `${facing}: the elbows stick out`)
-    assert.ok(top(idle) < top(active), `${facing}: a zz above the head`)
+    // nobody has a zz without sleeping: not at rest with nothing in particular, not at an activity, not walking
+    assert.equal(zz(spr('idle', facing)), false, `${facing}: a resting bot with no pose has no zz`)
+    for (const pose of ['console', 'eat', 'read', 'board', 'foosball', 'coffee', 'walk']) {
+      for (const st of ['idle', 'queued']) assert.equal(zz(spr(st, facing, 0, undefined, {}, pose)), false, `${facing}: ${st} at « ${pose} » has no zz`)
+    }
+    for (const pose of ['nap', 'doze']) {
+      for (const st of ['idle', 'queued']) {
+        const s = spr(st, facing, 0, pose === 'nap' ? 'sofa' : undefined, {}, pose)
+        assert.equal(zz(s), true, `${facing}: ${st} asleep (${pose}) has the zz`)
+        assert.ok(top(s) < top(active), `${facing}: the zz is above the head`)
+        assert.deepEqual([...s.m], [...spr(st, facing, 3, pose === 'nap' ? 'sofa' : undefined, {}, pose).m], 'a sleeper does not move')
+      }
+    }
+    // an activity moves its hands: two frames differ; a pose never reaches a state that works
+    for (const pose of ['console', 'eat', 'foosball', 'coffee']) assert.ok(new Set(Array.from({ length: 12 }, (_, f) => JSON.stringify([...spr('idle', facing, f, undefined, {}, pose).m]))).size > 1, `${facing}: ${pose} moves`)
+    assert.deepEqual([...spr('working', facing, 1, undefined, {}, 'console').m], [...spr('working', facing, 1).m], 'a bot at work keeps its own pose')
+    // who stands is drawn on its legs: higher than who sits
+    for (const pose of ['walk', 'foosball', 'coffee']) assert.ok(top(spr('idle', facing, 0, undefined, {}, pose)) < top(spr('idle', facing)), `${facing}: ${pose} stands`)
     // nobody on the chair: no head (nothing above the shoulders), and far fewer pixels than a seated agent
     const coat = spr('new', facing)
     assert.ok(top(coat) >= -17, `${facing}: no head, ${top(coat)}`)
@@ -197,9 +213,8 @@ test('postures: idle leans back hands behind the head under a still « zz », st
     for (let y = -34; y < 0; y++) if ([...s.m.keys()].filter(k => dy(k) === y).length >= 14) return y
   }
   for (const facing of ['front', 'back']) assert.ok(headTop(spr('stale', facing)) > headTop(spr('active', facing)), facing)
-  // on the sofa two neighbours would cross their elbows: the arms stay down there; who sleeps for a day keeps its own pose
+  // on the sofa two neighbours would cross their elbows: the arms stay down there
   assert.equal(wide(spr('idle', 'front', 0, 'sofa')), wide(spr('active', 'front', 0, 'sofa')))
-  assert.ok(wide(spr('idle', 'front', 0, undefined, { sleepy: true })) < wide(spr('idle')))
   // the classic sprite never changes
   for (const st of ['idle', 'stale', 'new']) assert.ok(top(agentSprite(agent('echo', st, 'b0'), 'front', 0)) <= -27, `classic ${st} keeps its head`)
 })

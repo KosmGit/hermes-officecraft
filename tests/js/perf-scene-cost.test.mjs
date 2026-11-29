@@ -11,10 +11,10 @@ const src = f => readFileSync(new URL(`../../src/${f}`, import.meta.url), 'utf8'
 {
 /* The checksums were taken with the code before the buffer was reused (the plain call of drawScene, five frames of each scene, day and night). */
 const GOLD = {
-  'small-day': '2b49a1fa9788cea27b767117b2ddd542f4b30d4f',
-  'small-night': '9edda25b47148c2ddfaf21fcf54c17ec94f78cfd',
-  'busy-day': '9483af0ceefcdc7e3c06e52efc0926dc3a9ad2ce',   // retaken when the bots that are not at work moved to the common room
-  'busy-night': '8fc0e7e1efe1d7e5a8764e221084a223d4549ff5',
+  'small-day': '13deeb771097329f85c8426e2c6f1068246beb84',
+  'small-night': 'b82d7029259bff34bf2988be842202a43b3bea94',
+  'busy-day': '025965c6afec7c54a34f2563b43d22d8eb9d729d',   // retaken when the common room got its poses and its corners
+  'busy-night': '95b843134afec37ac5b3e6047a52dcca7f1a0028',
   'empty-day': '73c7e04fe85166e710cc423042e06ecee5761673',
   'empty-night': '7d7c617742846f848aeab2f9639e806544e397a1'
 }

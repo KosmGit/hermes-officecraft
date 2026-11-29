@@ -12,6 +12,7 @@
 import { agentSprite } from './agent.js'
 import { floorProps } from './floorprops.js'
 import { loungeFurniture } from './layout.js'
+import { restPose } from './wander.js'
 import { DESK_Z, SEAT_Z, TD, TH2, TW2, WH, projectAt } from './constants.js'
 
 /** What a label says: the display name and the card's code (nothing else; no state word, no time, no count). */
@@ -58,13 +59,14 @@ function hull(points) {
 export function spriteBoxes(layout, opt) {
   const { ox, oy } = layout.origin
   const out = []
-  const add = (a, x, y, z, facing, kind) => {
+  const add = (a, x, y, z, facing, kind, pose = null) => {
     let x0 = 99
     let x1 = -99
     let y0 = 99
     let y1 = -99
+    const o = pose && opt ? { ...opt, pose } : opt
     for (const f of [0, 2]) {
-      for (const k of agentSprite(a, facing, f, kind, opt).m.keys()) {
+      for (const k of agentSprite(a, facing, f, kind, o).m.keys()) {
         const dx = (k & 511) - 256
         const dy = (k >> 9) - 128
         x0 = Math.min(x0, dx); x1 = Math.max(x1, dx); y0 = Math.min(y0, dy); y1 = Math.max(y1, dy)
@@ -74,7 +76,14 @@ export function spriteBoxes(layout, opt) {
     out.push({ name: a.name, state: a.state, x0: ax + x0 - 2, y0: ay + y0 - 2, x1: ax + x1 + 3, y1: ay + y1 + 3 })
   }
   for (const p of layout.pods) for (const s of p.seats) if (s.agent) add(s.agent, s.x, s.y, SEAT_Z, s.row ? 'back' : 'front')
-  for (const s of layout.lounge.seats) (s.kind === 'sofa' ? add(s.agent, s.x, s.y, 6, 'front', 'sofa') : add(s.agent, s.x, s.y, s.z ?? 7, s.facing ?? 'back'))
+  // a bot of the room is boxed with its pose (an activity makes it wider or taller); one that walks is listed at its goal, standing
+  const night = Boolean(opt?.night)
+  for (const s of layout.lounge.seats) {
+    const pose = s.walking ? 'walk' : opt?.art ? (s.pose !== undefined ? s.pose : restPose(s.agent, s, night)) : null
+    if (s.walking) add(s.agent, s.x, s.y, s.z ?? SEAT_Z, s.facing ?? 'back', undefined, pose)
+    else if (s.kind === 'sofa') add(s.agent, s.x, s.y, 6, 'front', 'sofa', pose)
+    else add(s.agent, s.x, s.y, s.z ?? 7, s.facing ?? 'back', undefined, pose)
+  }
   return out
 }
 

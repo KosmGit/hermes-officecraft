@@ -10,6 +10,7 @@ import { E, hx, mixc, mulc } from './color.js'
 import { SEAT_Z } from './constants.js'
 import { Lay, Spr } from './raster.js'
 import { PAL, lookOf } from './palette.js'
+import { SLEEP_POSES, STANDING, armsOf, blanket, headOf } from './poses.js'
 import { headGear, outfitOf, torsoExtras } from './wardrobe.js'
 
 /** States drawn desaturated (nothing live to show). */
@@ -22,20 +23,23 @@ export const GREY_STATES = new Set(['new', 'stale', 'unknown'])
  */
 export function agentSprite(a, facing, frame, seatKind, opt = {}) {
   const art = !!opt.art
-  const up = art && a.state === 'waiting' && seatKind !== 'sofa'   // standing (the sprite is drawn STAND px higher, on its legs)
+  const st = a.state
+  // the common room's poses (src/scene/poses.js): an activity of a bot at rest, or the walk of any bot; the first art direction knows none of them
+  const pose = art && st !== 'new' && opt.pose && (opt.pose === 'walk' || st === 'idle' || st === 'queued') ? opt.pose : null
+  const sleeping = SLEEP_POSES.has(pose)
+  const up = art && ((st === 'waiting' && seatKind !== 'sofa' && !pose) || (pose && STANDING.has(pose)))   // standing (the sprite is drawn STAND px higher, on its legs)
   const L = lookOf(a.name)
   const O = outfitOf(a)
   const s = new Spr()
-  const st = a.state
   if (art && st === 'new') return jacket(O, facing)   // nobody has sat here yet
   const typing = st === 'working'
-  const calm = art && st === 'queued'
-  const sleepy = st === 'idle' && a.sleepy
-  const bob = typing && frame % 2 ? -1 : 0
+  const calm = art && st === 'queued' && !pose
+  const sleepy = st === 'idle' && a.sleepy && !pose
+  const hd = pose ? headOf(pose, frame) : { dx: 0, dy: 0, eyes: null }
+  const bob = typing && frame % 2 && pose !== 'walk' ? -1 : 0
   const droop = art && st === 'stale' ? (facing === 'back' ? 3 : 2) : 0   // silent = the head hangs
-  const lean = art && st === 'idle' && !sleepy && seatKind !== 'sofa'   // at rest = leaning back, hands behind the head
-  const hy = -22 + bob + (sleepy ? 1 : 0) + droop
-  const hxo = sleepy ? 1 : 0
+  const hy = -22 + bob + (sleepy ? 1 : 0) + droop + hd.dy
+  const hxo = (sleepy ? 1 : 0) + hd.dx
   const sh = O.body
   const sl = O.sleeve
   const sk = L.skin
@@ -64,9 +68,15 @@ export function agentSprite(a, facing, frame, seatKind, opt = {}) {
     s.add(torsoExtras(O, facing), false)
   }
   // arms
-  const arms = new Lay()
-  const hands = new Lay()
-  if (up) {
+  let arms = new Lay()
+  let hands = new Lay()
+  let held = null
+  if (pose) {
+    const p = armsOf(pose, { facing, frame, step: opt.step || 0, sl, sk, name: a.name })
+    arms = p.arms
+    hands = p.hands
+    held = p.held
+  } else if (up) {
     // arms crossed on the chest (front), fists on the hips (back): it waits, it does not wave any more (the "!" bubble calls you)
     if (facing === 'front') {
       arms.rect(-8, -14, -7, -11, sl[1]).rect(6, -14, 7, -11, sl[1]).rect(-7, -11, 6, -9, sl[1])
@@ -98,17 +108,14 @@ export function agentSprite(a, facing, frame, seatKind, opt = {}) {
       arms.rect(-8, -14, -7, -10 + l, sl[1]).rect(6, -14, 7, -10 + r, sl[1])
       hands.rect(-8, -9 + l, -7, -8 + l, sk[0]).rect(6, -9 + r, 7, -8 + r, sk[0])
     }
-  } else if (lean) {
-    // elbows out on both sides of the head, the hands behind it (the head is drawn over them)
-    arms.rect(-8, -15, -7, -13, sl[1]).rect(-10, -21, -9, -15, sl[1]).rect(-8, -23, -7, -21, sl[1])
-    arms.rect(6, -15, 7, -13, sl[1]).rect(8, -21, 9, -15, sl[1]).rect(6, -23, 7, -21, sl[1])
-    hands.rect(-6, -24, -5, -23, sk[0]).rect(4, -24, 5, -23, sk[0])
   } else {
     arms.rect(-8, -14, -7, -7, sl[1]).rect(6, -14, 7, -7, sl[1])
     hands.rect(-8, -6, -7, -5, sk[0]).rect(6, -6, 7, -5, sk[0])
   }
   s.add(arms)
   s.add(hands)
+  if (held) s.add(held)
+  if (pose === 'nap') s.add(blanket(a.name))
   // head
   const cx = 0 + hxo
   const head = new Lay().ell(cx - 0.5, hy, 5.6, 5.2, sk[0]).shade((x, y) => (x >= cx + 3 && y >= hy - 1 ? sk[1] : null))
@@ -139,8 +146,8 @@ export function agentSprite(a, facing, frame, seatKind, opt = {}) {
     const f = new Lay()
     const eyeC = hx('#2a1d17')
     const blink = st === 'active' && frame % 14 === 0
-    if (sleepy || blink || lean) f.rect(cx - 4, hy + 1, cx - 2, hy + 1, eyeC).rect(cx + 1, hy + 1, cx + 3, hy + 1, eyeC)
-    else if (droop) f.set(cx - 3, hy + 2, eyeC).set(cx + 2, hy + 2, eyeC)   // looking down
+    if (sleepy || blink || hd.eyes === 'closed') f.rect(cx - 4, hy + 1, cx - 2, hy + 1, eyeC).rect(cx + 1, hy + 1, cx + 3, hy + 1, eyeC)
+    else if (droop || hd.eyes === 'down') f.set(cx - 3, hy + 2, eyeC).set(cx + 2, hy + 2, eyeC)   // looking down
     else f.rect(cx - 3, hy, cx - 3, hy + 1, eyeC).rect(cx + 2, hy, cx + 2, hy + 1, eyeC)
     f.set(cx - 5, hy + 3, hx('#ee9a8c')).set(cx + 4, hy + 3, hx('#ee9a8c'))
     if (st === 'waiting') f.rect(cx - 1, hy + 3, cx, hy + 4, hx('#7a3b33'))
@@ -170,8 +177,8 @@ export function agentSprite(a, facing, frame, seatKind, opt = {}) {
     for (let i = 0; i < 3; i++) d.set(-3 + i * 3, by + 2 - (frame % 4 === i ? 1 : 0), E(frame % 4 === i ? hx('#4d8cff') : hx('#9bb4dc')))
     s.add(d, false)
   }
-  // who rests has a "zz" by the head (still: a room at rest never animates)
-  if (art && st === 'idle' && seatKind !== 'sofa') {   // on the sofa the seat says it, and a zz would float over the coffee corner
+  // who sleeps has a "zz" by the head (still): only who sleeps. Who plays, eats, reads or has a coffee says it is not working by what it does
+  if (sleeping) {
     const Z = E(hx('#dfe6f5'))
     const z = new Lay()
     z.rect(7, -33, 9, -33, Z).set(8, -32, Z).rect(7, -31, 9, -31, Z)
@@ -207,8 +214,13 @@ export function agentSprite(a, facing, frame, seatKind, opt = {}) {
     // on its legs: everything drawn so far moves up, the legs fill what opens under the torso
     const t = new Spr()
     for (const [k, c] of s.m) t.m.set(k - (STAND << 9), c)
-    const legs = new Lay().rect(-6, -3 - STAND, 5, -2 - STAND, O.pants).rect(-6, -1 - STAND, -1, SEAT_Z - 3, O.pants).rect(1, -1 - STAND, 5, SEAT_Z - 3, O.pants)
-    const body = new Spr().add(legs).add(new Lay().rect(-7, SEAT_Z - 2, -1, SEAT_Z - 1, hx('#2a2a30')).rect(1, SEAT_Z - 2, 6, SEAT_Z - 1, hx('#2a2a30')))
+    // a walking step: the legs part, a foot is lifted in turn (the phase comes from the distance walked)
+    const ph = pose === 'walk' ? (opt.step || 0) & 3 : 0
+    const lf = ph === 1 ? 2 : 0   // left foot lifted
+    const rf = ph === 3 ? 2 : 0   // right foot lifted
+    const spread = ph === 1 || ph === 3 ? 1 : 0
+    const legs = new Lay().rect(-6, -3 - STAND, 5, -2 - STAND, O.pants).rect(-6 - spread, -1 - STAND, -1, SEAT_Z - 3 - lf, O.pants).rect(1, -1 - STAND, 5 + spread, SEAT_Z - 3 - rf, O.pants)
+    const body = new Spr().add(legs).add(new Lay().rect(-7 - spread, SEAT_Z - 2 - lf, -1, SEAT_Z - 1 - lf, hx('#2a2a30')).rect(1, SEAT_Z - 2 - rf, 6 + spread, SEAT_Z - 1 - rf, hx('#2a2a30')))
     for (const [k, c] of t.m) body.m.set(k, c)
     return body
   }

@@ -27,6 +27,8 @@ import { hash } from './util.js'
 export const CELL = 0.5
 /** The time block a bot may leave in (ms): one turn at most a block, at a moment of the block drawn from its name. 30 s to 3 min between two turns. */
 export const BLOCK_MS = 105_000
+/** What a bot does on its place is drawn again every slot (ms), so that nobody plays the same game all day. */
+export const EPOCH_MS = 1_200_000
 const TURN_FROM = 15_000
 const TURN_SPAN = 75_000
 /** Walking speed (tiles a second) and the longest a walk may last (s): a long way is walked faster. */
@@ -315,6 +317,7 @@ export function wanderStep(agents, layout, nowMs, prev, opt = {}) {
   const before = prev?.bots || new Map()
   const list = [...agents].sort((p, q) => (p.name < q.name ? -1 : p.name > q.name ? 1 : 0))
   const j = Math.floor(nowMs / BLOCK_MS)
+  const ep = Math.floor(nowMs / EPOCH_MS)
 
   // the places taken (a bot on it, or on its way to it) and the cells that are not free now
   const occ = new Map()   // spotId -> name
@@ -446,8 +449,8 @@ export function wanderStep(agents, layout, nowMs, prev, opt = {}) {
 
     if (still || !b) {
       // first image, a replay, reduced motion, sober mode: on its place, no walk
-      b = lounging ? { at: 'lounge', spot: home, block: j, act: null, nightOf: night, rolled: -1 } : { at: 'desk', spot: null, block: j }
-      if (lounging) { b.act = restAct(a, homeSp, night, still ? 0 : j); claim(a.name, home) }
+      b = lounging ? { at: 'lounge', spot: home, block: j, act: null, nightOf: night, ep } : { at: 'desk', spot: null, block: j }
+      if (lounging) { b.act = restPose(a, homeSp, night, still ? 0 : ep); claim(a.name, home) }
       bots.set(a.name, posOf(a, finish(a, b)))
       continue
     }
@@ -457,26 +460,26 @@ export function wanderStep(agents, layout, nowMs, prev, opt = {}) {
         // its card ended: from where it stands (its desk, or on its way there) to a place of the room
         const from = b.walk ? (() => { const p = alongRoute(b.walk, Math.min(b.walk.len, ((nowMs - b.walk.start) / 1000) * b.walk.speed)); return [p.x, p.y] })() : (desk ? [desk.x, desk.y] : [homeSp.x, homeSp.y])
         const target = nearestFree(a, from)
-        let nb = { at: 'lounge', spot: target.id, block: j, act: null, nightOf: night, face: b.face }
+        let nb = { at: 'lounge', spot: target.id, block: j, act: null, nightOf: night, ep, face: b.face }
         claim(a.name, target.id)
         if (LIVELY.has(a.state)) {
           const w = startWalk(a, nb, from, target.id)
           if (w) nb = w
         }
-        if (!nb.walk) nb.act = restAct(a, target, night, j)
+        if (!nb.walk) nb.act = restPose(a, target, night, ep)
         b = nb
       } else if (b.walk) {
         // on its way to a place: arrives
         if (nowMs - b.walk.start >= (b.walk.len / b.walk.speed) * 1000) {
           const sp = spotBy.get(b.walk.to) || homeSp
-          b = { at: 'lounge', spot: sp.id, block: b.block, act: restAct(a, sp, night, j), nightOf: night, face: b.face }
+          b = { at: 'lounge', spot: sp.id, block: b.block, act: restPose(a, sp, night, ep), nightOf: night, ep, face: b.face }
           claim(a.name, sp.id)
           block(a.name, sp.x, sp.y)
         }
       } else {
         const sp = spotBy.get(rest)
-        if (rest !== b.spot) b = { ...b, spot: rest, act: restAct(a, sp, night, j) }
-        if (b.nightOf !== night) b = { ...b, nightOf: night, act: restAct(a, sp, night, j) }
+        if (rest !== b.spot) b = { ...b, spot: rest, act: restPose(a, sp, night, ep) }
+        if (b.nightOf !== night || b.ep !== ep) b = { ...b, nightOf: night, ep, act: restPose(a, sp, night, ep) }   // the light turns, or a new time slot: what it does is drawn again
         if (!LIVELY.has(a.state)) { if (b.act) b = { ...b, act: null } } else if (j > b.block) {
           // its time block: it may leave for another free place
           const at = j * BLOCK_MS + TURN_FROM + (hash(`${a.name}|turn|${j}`) % TURN_SPAN)
@@ -517,8 +520,9 @@ export function wanderStep(agents, layout, nowMs, prev, opt = {}) {
 }
 
 /** What a bot does when it settles on a place. A bot that does not move about does nothing in particular. */
-function restAct(a, sp, night, epoch) {
+export function restPose(a, sp, night, epoch = 0) {
   if (!sp || !LIVELY.has(a.state)) return null
+  if (a.sleepy && sp.seat === 'sit') return sp.kind === 'sofa' ? 'nap' : 'doze'   // idle for a day: it sleeps (the eyes were already closed)
   return activityOf(a.name, sp.kind, night, epoch)
 }
 
