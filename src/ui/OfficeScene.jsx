@@ -513,7 +513,8 @@ export function OfficeScene({ office, profiles, nowMs, night, selected, onSelect
           style={hitBox({ left: x - 11 * S, top: y - (below ? 30 : 47) * S, width: 22 * S, height: (below ? 32 : 49) * S })}
         >
           <span className="oc-chip" data-chip>
-            <span className="oc-dot" aria-hidden="true"><StateIcon state={agent.state} /></span>
+            {/* a resting bot already has its white "zz" drawn beside its head: no second, grey sign in its label */}
+            <span className="oc-dot" aria-hidden="true">{agent.state === 'idle' ? null : <StateIcon state={agent.state} />}</span>
             {faceBy.get(a.name) ? <Face agent={faceBy.get(a.name)} /> : null}
             <span className="oc-nm">{agent.label || agent.name}</span>
             {badge ? (
