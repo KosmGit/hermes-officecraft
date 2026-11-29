@@ -22462,6 +22462,7 @@ function OfficeScene({ office, profiles, nowMs, night, selected, onSelect, onOpe
     if (r.shown !== out.key) {
       r.shown = out.key;
       setRoomKey(out.key);
+      setWalkers(out.names);
     }
   }, []);
   const accentRef = useRef20(null);

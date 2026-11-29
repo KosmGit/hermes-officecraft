@@ -226,7 +226,7 @@ test('the page places labels, boxes and zones on the room as it stands, and agai
   assert.match(src, /spriteBoxes\(roomNow, HUD_SPRITES\)/)
   assert.match(src, /hotspots\(roomNow, model\)/)
   assert.doesNotMatch(src, /anchors\(layout\)|spriteBoxes\(layout|hotspots\(layout/)
-  assert.match(src, /if \(r\.shown !== out\.key\) \{ r\.shown = out\.key; setRoomKey\(out\.key\) \}/)
+  assert.match(src, /if \(r\.shown !== out\.key\) \{ r\.shown = out\.key; setRoomKey\(out\.key\)[;}]/)
   assert.match(src, /const skey = `\$\{gkey\}\|\$\{roomKey\}`/)
 })
 
@@ -416,4 +416,11 @@ test('nobody changes place between two looks without being seen walking: the pag
 test('the page reads the room as it stands for its labels, hit boxes and zones, not the layout of the places of origin', () => {
   const src = readFileSync(new URL('../../src/ui/OfficeScene.jsx', import.meta.url), 'utf8')
   assert.match(src, /const roomNow = roaming && roamRef\.current\.res \? withMotion\(layout, roamRef\.current\.res\) : layout/)
+})
+
+test('a walker\'s label moves to its goal and hides in the same render: never shown at the goal while the bot has not left (nor hidden after it arrived)', () => {
+  // roomNow lists a walker at its goal; its label is hidden by `walkers`. Both must change together, whoever took the step (an image or the look a second)
+  const src = readFileSync(new URL('../../src/ui/OfficeScene.jsx', import.meta.url), 'utf8')
+  const glue = src.slice(src.indexOf('const roomStepInto = useCallback'), src.indexOf('}, [])', src.indexOf('const roomStepInto = useCallback')))
+  assert.match(glue, /if \(r\.shown !== out\.key\) \{[^}]*setRoomKey\(out\.key\)[^}]*setWalkers\(out\.names\)[^}]*\}/)
 })

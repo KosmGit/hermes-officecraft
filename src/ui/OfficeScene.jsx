@@ -207,7 +207,7 @@ export function OfficeScene({ office, profiles, nowMs, night, selected, onSelect
     r.layout = cur.layout
     r.key = out.key
     r.names = out.names
-    if (r.shown !== out.key) { r.shown = out.key; setRoomKey(out.key) }   // the page places its labels again
+    if (r.shown !== out.key) { r.shown = out.key; setRoomKey(out.key); setWalkers(out.names) }   // the page places its labels again; a walker's label hides in the same render
   }, [])
   const accentRef = useRef(null)
   const baseRef = useRef({ key: '', base: null })
