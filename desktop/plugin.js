@@ -2054,12 +2054,12 @@ var PROVIDER_MAX = 100;
 var MODEL_MAX = 200;
 var BLANK_OR_INVISIBLE = /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u2064\u2066-\u2069\ufeff\s]/;
 var idPart = (v, max) => typeof v === "string" && v.length >= 1 && v.length <= max && !BLANK_OR_INVISIBLE.test(v) && !looksSecret(v) ? v : null;
-function cleanModelPick(pick2) {
-  if (!pick2 || typeof pick2 !== "object" || Array.isArray(pick2)) return null;
-  const keys = Object.keys(pick2);
+function cleanModelPick(pick) {
+  if (!pick || typeof pick !== "object" || Array.isArray(pick)) return null;
+  const keys = Object.keys(pick);
   if (keys.length !== 2 || !keys.includes("provider") || !keys.includes("model")) return null;
-  const provider = idPart(pick2.provider, PROVIDER_MAX);
-  const model = idPart(pick2.model, MODEL_MAX);
+  const provider = idPart(pick.provider, PROVIDER_MAX);
+  const model = idPart(pick.model, MODEL_MAX);
   return provider && model ? { provider, model } : null;
 }
 function laneModel(models, lane) {
@@ -2783,9 +2783,9 @@ var CAMPAIGN_RESULTS = Object.freeze(["done", "refused", "failed"]);
 function readCampaign(body) {
   if (!body || typeof body !== "object" || typeof body.result !== "string") return null;
   const int2 = (v) => Number.isInteger(v) && v >= 0 ? v : null;
-  const pick2 = (list) => Array.isArray(list) ? list.filter((x) => x && typeof x.ref === "string" && typeof x.task === "string").map((x) => ({ ref: x.ref.slice(0, 16), task: x.task.slice(0, 64) })) : [];
+  const pick = (list) => Array.isArray(list) ? list.filter((x) => x && typeof x.ref === "string" && typeof x.task === "string").map((x) => ({ ref: x.ref.slice(0, 16), task: x.task.slice(0, 64) })) : [];
   const after = body.after && typeof body.after === "object" ? { blocked: int2(body.after.blocked), todo: int2(body.after.todo), ready: int2(body.after.ready), running: int2(body.after.running) } : null;
-  const guards = pick2(body.guards);
+  const guards = pick(body.guards);
   return {
     ok: body.result === "done",
     result: CAMPAIGN_RESULTS.includes(body.result) ? body.result : "failed",
@@ -2805,7 +2805,7 @@ function readCampaign(body) {
       boardArchived: body.boardArchived === true ? true : body.boardArchived === false ? false : null,
       guards,
       head: guards.find((g) => g.ref === HEAD)?.task ?? null,
-      cards: pick2(body.cards),
+      cards: pick(body.cards),
       counts: after
     }
   };
@@ -11891,7 +11891,7 @@ var heldPhaseGuard = (board, t) => Boolean(t.guard && !t.head && t.campaign && b
 function topStats(office) {
   const agents = office?.agents || [];
   const boards = office?.boards || [];
-  const sum = (pick2) => boardsKnown(office) ? boards.reduce((n, b) => n + pick2(b), 0) : null;
+  const sum = (pick) => boardsKnown(office) ? boards.reduce((n, b) => n + pick(b), 0) : null;
   return {
     agents: agents.length,
     working: agents.filter((a) => a.state === "working").length,
@@ -17703,7 +17703,7 @@ function ModelPicker({ opts, model, provider, onChange, invalid = false, describ
   const matches = useMemo3(() => shown ? filterModels(shown.models, query) : [], [shown, query]);
   const view = matches.slice(0, MODELS_SHOWN);
   const optId = (i) => `${id}-o${i}`;
-  const pick2 = (m) => onChange({ model: m.id, provider: shown.slug });
+  const pick = (m) => onChange({ model: m.id, provider: shown.slug });
   useEffect8(() => {
     setActive(0);
   }, [query, shown?.slug]);
@@ -17725,7 +17725,7 @@ function ModelPicker({ opts, model, provider, onChange, invalid = false, describ
       setActive(Math.max(0, view.length - 1));
     } else if (e.key === "Enter") {
       e.preventDefault();
-      if (view[active]) pick2(view[active]);
+      if (view[active]) pick(view[active]);
     }
   };
   return /* @__PURE__ */ jsxs8("div", { className: "oc-mp", "data-model-picker": true, "data-model-state": opts.state, children: [
@@ -17799,7 +17799,7 @@ function ModelPicker({ opts, model, provider, onChange, invalid = false, describ
                 "data-model": m.id,
                 className: `oc-mp-opt${on ? " on" : ""}${i === active ? " act" : ""}`,
                 onMouseDown: (e) => e.preventDefault(),
-                onClick: () => pick2(m),
+                onClick: () => pick(m),
                 children: [
                   /* @__PURE__ */ jsx9("span", { className: "oc-mp-name", children: m.name && m.name !== m.id ? /* @__PURE__ */ jsxs8(Fragment4, { children: [
                     /* @__PURE__ */ jsx9("b", { children: m.name }),
@@ -18173,7 +18173,7 @@ function Templates({ draft, apply, bots, colors, t, L, onClose }) {
   const room = MAX_WORK_CARDS - workCards(draft).length;
   const empty = workCards(draft).length === 0;
   const how = empty ? "replace" : mode;
-  const made = useMemo4(() => templatePreview(draft, tpl, params, how, L), [draft, tpl, n, per, pick, how, L]);
+  const made = useMemo4(() => templatePreview(draft, tpl, params, how, L), [draft, tpl, n, per, rows, how, L]);
   const result = made.refused ? t(`campaign.refused.${made.refused}`) : made.mode === "append" ? t("campaign.tpl.resultAdd", made.made, made.work) : t("campaign.tpl.result", made.made, made.phases, made.guards);
   return /* @__PURE__ */ jsxs10("section", { className: "oc-cgtpl", "aria-label": t("campaign.tpl.title"), "data-templates": true, children: [
     /* @__PURE__ */ jsxs10("div", { className: "hd", children: [
@@ -23169,7 +23169,7 @@ function Vitrine({ open, onClose, game, office, readMs, nowMs, onPostcard, t }) 
   const byId = useMemo14(() => new Map(view.shelves.flatMap((f) => f.items).map((a) => [a.id, a])), [view]);
   const selId = picked && byId.has(picked) ? picked : view.first;
   const sel = byId.get(selId) ?? null;
-  const pick2 = (id) => {
+  const pick = (id) => {
     setPicked(id);
     const at = view.order.indexOf(id);
     if (at >= 0) setRov(at);
@@ -23216,7 +23216,7 @@ function Vitrine({ open, onClose, game, office, readMs, nowMs, onPostcard, t }) 
             /* @__PURE__ */ jsxs33("div", { className: "oc-vt-shelves", onKeyDown: onKey, children: [
               view.almost.length ? /* @__PURE__ */ jsxs33("section", { className: "oc-vt-almost", "aria-label": t("vit.almost"), children: [
                 /* @__PURE__ */ jsx37("h4", { children: t("vit.almost") }),
-                /* @__PURE__ */ jsx37("div", { className: "oc-alm-row", children: view.almost.map((a) => /* @__PURE__ */ jsx37(Almost, { a, t, onPick: () => pick2(a.id) }, a.id)) })
+                /* @__PURE__ */ jsx37("div", { className: "oc-alm-row", children: view.almost.map((a) => /* @__PURE__ */ jsx37(Almost, { a, t, onPick: () => pick(a.id) }, a.id)) })
               ] }) : null,
               view.shelves.map((f) => /* @__PURE__ */ jsxs33("section", { className: "oc-fam", "data-family": f.family, style: { "--fc": familyColor(f.family) }, "aria-label": t("game.collection.familyHead", t(`game.family.${f.family}`), t("game.collection.summary", f.unlocked, f.items.length)), children: [
                 /* @__PURE__ */ jsxs33("h4", { children: [
@@ -23232,7 +23232,7 @@ function Vitrine({ open, onClose, game, office, readMs, nowMs, onPostcard, t }) 
                   const i = view.order.indexOf(a.id);
                   return /* @__PURE__ */ jsx37(Medal, { a, t, lang: lang4, selected: a.id === selId, fresh: view.recent.has(a.id), tab: i === rov, refCb: (el) => {
                     refs.current[i] = el;
-                  }, onPick: () => pick2(a.id), onFocus: () => setRov(i) }, a.id);
+                  }, onPick: () => pick(a.id), onFocus: () => setRov(i) }, a.id);
                 }) })
               ] }, f.family))
             ] }),
@@ -24428,16 +24428,16 @@ function modelChoices(opts) {
 }
 var same2 = (a, b) => Boolean(a) && Boolean(b) && a.provider === b.provider && a.model === b.model;
 var shortModel = (id) => String(id ?? "").split("/").filter(Boolean).pop() ?? "";
-var choiceIndex = (choices, pick2) => pick2 ? choices.findIndex((c) => same2(c, pick2)) : -1;
+var choiceIndex = (choices, pick) => pick ? choices.findIndex((c) => same2(c, pick)) : -1;
 function laneSelect(state2, lane, list) {
-  const pick2 = cleanModelPick(state2?.settings?.models?.[lane]);
-  const idx = choiceIndex(list.choices, pick2);
+  const pick = cleanModelPick(state2?.settings?.models?.[lane]);
+  const idx = choiceIndex(list.choices, pick);
   const fallback = LIST_FALLBACKS.includes(list.state) ? list.state : null;
   return {
     lane,
-    pick: pick2,
-    selected: !pick2 ? "hermes" : idx >= 0 ? String(idx) : "stored",
-    stored: Boolean(pick2) && idx < 0,
+    pick,
+    selected: !pick ? "hermes" : idx >= 0 ? String(idx) : "stored",
+    stored: Boolean(pick) && idx < 0,
     fallback,
     disabled: !canChoose(state2),
     hidden: state2?.override === "unsupported"
@@ -24449,8 +24449,8 @@ function routeOf2(state2, feature) {
   if (state2?.override !== "granted") return { lane, kind: "host", provider: null, model: null };
   const said = state2.routes?.[feature];
   if (said) return said.via === "model" && said.model ? { lane, kind: "model", provider: said.provider, model: said.model } : { lane, kind: "host", provider: null, model: null };
-  const pick2 = laneModel(state2.settings?.models, lane);
-  return pick2 ? { lane, kind: "model", provider: pick2.provider, model: pick2.model } : { lane, kind: "host", provider: null, model: null };
+  const pick = laneModel(state2.settings?.models, lane);
+  return pick ? { lane, kind: "model", provider: pick.provider, model: pick.model } : { lane, kind: "host", provider: null, model: null };
 }
 function featureRow(state2, feature, failed = null) {
   const group = LLM_WORK.includes(feature) ? "work" : "decor";
@@ -24703,8 +24703,8 @@ function ModelSelect({ lane, sel, choices, busy, onPick, tipped }) {
         ...held(busy),
         "aria-describedby": `${id}-u`,
         onChange: hold(busy, (e) => {
-          const pick2 = pickFromValue(e.target.value, choices);
-          if (pick2 !== void 0) onPick(lane, pick2);
+          const pick = pickFromValue(e.target.value, choices);
+          if (pick !== void 0) onPick(lane, pick);
         }),
         children: [
           /* @__PURE__ */ jsx41("option", { value: "hermes", children: t("llm.models.hermes") }),
@@ -24940,8 +24940,8 @@ function SettingsFormLlm({ actions = null }) {
         ] })
       ] }),
       view.lists ? /* @__PURE__ */ jsxs37(Fragment22, { children: [
-        /* @__PURE__ */ jsx41(ModelSelect, { lane: "strong", sel: view.selects.strong, choices: list.choices, busy: saving, onPick: (lane, pick2) => apply({ models: { [lane]: pick2 } }), tipped: true }),
-        /* @__PURE__ */ jsx41(ModelSelect, { lane: "light", sel: view.selects.light, choices: list.choices, busy: saving, onPick: (lane, pick2) => apply({ models: { [lane]: pick2 } }) })
+        /* @__PURE__ */ jsx41(ModelSelect, { lane: "strong", sel: view.selects.strong, choices: list.choices, busy: saving, onPick: (lane, pick) => apply({ models: { [lane]: pick } }), tipped: true }),
+        /* @__PURE__ */ jsx41(ModelSelect, { lane: "light", sel: view.selects.light, choices: list.choices, busy: saving, onPick: (lane, pick) => apply({ models: { [lane]: pick } }) })
       ] }) : /* @__PURE__ */ jsx41("p", { className: "oc-sx-warn oc-lm-wide", role: "status", "data-llm-too-old": true, children: t("llm.grant.tooOld") }),
       view.needsGrant ? /* @__PURE__ */ jsxs37("div", { className: "oc-lm-grant oc-lm-wide", role: "note", "data-llm-grant": true, children: [
         /* @__PURE__ */ jsx41(SettingsIcon, { id: "lock", size: 16 }),

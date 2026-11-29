@@ -92,7 +92,7 @@ function Templates({ draft, apply, bots, colors, t, L, onClose }) {
   // on a draft with no card there is nothing to add to or to replace: the template simply is the draft, and the result is said beside the button
   const empty = workCards(draft).length === 0
   const how = empty ? 'replace' : mode
-  const made = useMemo(() => templatePreview(draft, tpl, params, how, L), [draft, tpl, n, per, pick, how, L]) // eslint-disable-line react-hooks/exhaustive-deps
+  const made = useMemo(() => templatePreview(draft, tpl, params, how, L), [draft, tpl, n, per, rows, how, L]) // eslint-disable-line react-hooks/exhaustive-deps
   const result = made.refused ? t(`campaign.refused.${made.refused}`) : made.mode === 'append' ? t('campaign.tpl.resultAdd', made.made, made.work) : t('campaign.tpl.result', made.made, made.phases, made.guards)
   return (
     <section className="oc-cgtpl" aria-label={t('campaign.tpl.title')} data-templates>
