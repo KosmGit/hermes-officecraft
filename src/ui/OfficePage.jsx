@@ -195,7 +195,10 @@ export function OfficePage({ ctx }) {
   const cursorNow = replayData ? clampCursor(cursor ?? replayData.toMs, replayData) : null
   const cursorLate = useDeferredValue(cursorNow)
   const cursorMs = replayData && cursorLate != null ? clampCursor(cursorLate, replayData) : cursorNow
-  const replayOffice = useMemo(() => (replayData && cursorMs != null ? officeAt(desks, replayData, cursorMs) : null), [desks, replayData, cursorMs])
+  // the islands of the past are the islands of now (src/core/replay.js officeAt): keyed by value, a poll that moves no one does not redo the replay's office
+  const homesKey = JSON.stringify(liveOffice.agents.map(a => [a.name, a.home]))
+  const homes = useMemo(() => new Map(JSON.parse(homesKey)), [homesKey])
+  const replayOffice = useMemo(() => (replayData && cursorMs != null ? officeAt(desks, replayData, cursorMs, homes) : null), [desks, replayData, cursorMs, homes])
   const entries = useMemo(() => (replayData ? journalOf(replayData) : []), [replayData])
   const office = replayOffice ?? liveOffice
   const nowMs = replayOffice ? cursorMs : liveNow

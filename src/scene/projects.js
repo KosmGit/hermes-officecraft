@@ -21,12 +21,13 @@ export const projectColor = hue => `hsl(${hue} 55% 48%)`
 
 /**
  * What the project filter washes in the scene. With a project chosen, every island of another
- * project and the common room (nobody there belongs to the project). No filter, or a project the scene does not know: nothing is washed.
- * -> null | { boards: [slug], hall: true }, in the layout's order.
+ * project and, in the common room, the bots of another project (a bot away from its desk still belongs to its project: it is not washed).
+ * No filter, or a project the scene does not know: nothing is washed.
+ * -> null | { boards: [slug], hall: true, project }, in the layout's order.
  */
 export function dimOf(project, layout) {
   if (!project || !layout?.pods?.some(p => p.b.slug === project)) return null
-  return { boards: layout.pods.map(p => p.b.slug).filter(s => s !== project), hall: true }
+  return { boards: layout.pods.map(p => p.b.slug).filter(s => s !== project), hall: true, project }
 }
 
 /** { slug -> CSS colour } for a list of boards. */

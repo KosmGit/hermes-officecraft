@@ -4614,7 +4614,7 @@ function liveAt(replay, atMs) {
   }
   return { live: { ok: true, boards }, working, silent };
 }
-function officeAt(desks, replay, atMs) {
+function officeAt(desks, replay, atMs, homes = null) {
   const { live, working } = liveAt(replay, atMs);
   const at = (Array.isArray(desks) ? desks : []).map((d) => ({
     ...d,
@@ -4622,7 +4622,11 @@ function officeAt(desks, replay, atMs) {
     lastActivityMs: null
     // « last seen N min ago » is about now, not about T
   }));
-  return buildOffice(at, live, atMs);
+  const office = buildOffice(at, live, atMs);
+  if (!homes) return office;
+  const known2 = new Set(office.boards.map((b) => b.slug));
+  const agents = office.agents.map((a) => !a.home && homes.get(a.name) && known2.has(homes.get(a.name)) ? { ...a, home: homes.get(a.name) } : a);
+  return { ...office, agents, hall: agents.filter((a) => !a.home) };
 }
 var localOffset = (atMs) => -new Date(atMs).getTimezoneOffset();
 var parts = (atMs, off) => {
@@ -11845,8 +11849,8 @@ function chooseView({ availW, availH, W, H, dpr = 1, people = 0 }) {
 }
 var countPeople = (layout2) => layout2.pods.reduce((n, p) => n + p.seats.filter((s) => s.agent).length, 0) + layout2.lounge.seats.length;
 function listZones(layout2) {
-  const zones = layout2.pods.map((p) => ({ key: `b:${p.b.slug}`, board: p.b, agents: p.seats.filter((s) => s.agent).map((s) => s.agent) }));
-  const hall = layout2.lounge.seats.map((s) => s.agent);
+  const zones = layout2.pods.map((p) => ({ key: `b:${p.b.slug}`, board: p.b, agents: p.seats.map((s) => s.owner ?? s.agent).filter(Boolean) }));
+  const hall = layout2.lounge.seats.filter((s) => s.hall).map((s) => s.agent);
   if (hall.length) zones.push({ key: "hall", board: null, agents: hall });
   return zones;
 }
@@ -12910,14 +12914,276 @@ import { useEffect as useEffect5, useId as useId4, useRef as useRef6, useState a
 var ROOM = 3.4;
 function floorProps(layout2) {
   const { lounge, X, Y } = layout2;
-  const arms = lounge.seats.filter((s) => s.kind === "arm");
-  const top = Math.max(5.9, ...arms.map((s) => s.y + 1.5));
+  const top = lounge.front;
   const out = [];
   const free = Y - top;
   if (free >= ROOM) out.push({ kind: "table", x: lounge.x0 + 2.1, y: top + Math.min(free / 2, 2.2), r: 1 });
   if (free >= 1.2) out.push({ kind: "plant", x: X - 0.7, y: Y - 0.7, r: 0.3 });
   if (free >= ROOM + 1.6) out.push({ kind: "plant", x: lounge.x0 + 0.5, y: Y - 0.7, r: 0.3 });
   return out;
+}
+
+// src/scene/lounge.js
+var DESK_STATES = Object.freeze(/* @__PURE__ */ new Set(["working", "active", "waiting", "stale"]));
+function presenceOf(agent, boards = null) {
+  if (!agent || !agent.home) return "lounge";
+  if (boards && !boards.has(agent.home)) return "lounge";
+  return DESK_STATES.has(agent.state) ? "desk" : "lounge";
+}
+var BLOCK_W = 3.4;
+var BLOCK_D = 3;
+var BAND_Y = 4.2;
+var SOFA_BOTTOM = 3.8;
+var sit = (kind, dx, dy, facing, z = 7) => ({ kind, dx, dy, facing, seat: "sit", z });
+var stand = (kind, dx, dy, facing) => ({ kind, dx, dy, facing, seat: "stand", z: 9 });
+var BLOCKS = Object.freeze({
+  sofa: { spots: [0, 1, 2].map((i) => sit("sofa", 1.1 + i * 0.8, 1.95, "front", 6)), foot: [{ x: 0.5, y: 1.4, w: 2.8, d: 1.05, h: 22 }, { x: 1.1, y: 3, w: 1.6, d: 0.8, h: 9 }] },
+  console: { spots: [0.7, 1.7, 2.7].map((dx) => sit("console", dx, 1.75, "back")), foot: [{ x: 0.75, y: 0.2, w: 1.9, d: 0.45, h: 22 }, ...[0.7, 1.7, 2.7].map((dx) => ({ x: dx - 0.35, y: 1.45, w: 0.7, d: 0.75, h: 16 }))] },
+  table: { spots: [sit("table", 1.25, 0.55, "front"), sit("table", 2.15, 0.55, "front"), sit("table", 1.25, 2.45, "back"), sit("table", 2.15, 2.45, "back")], foot: [{ x: 0.95, y: 1.1, w: 1.5, d: 0.8, h: 14 }] },
+  bean: { spots: [0.8, 1.7, 2.6].map((dx) => sit("bean", dx, 1.55, "front", 5)), foot: [{ x: 0.5, y: 0.25, w: 2.4, d: 0.4, h: 28 }] },
+  arm: { spots: [0.7, 1.7, 2.7].map((dx) => sit("arm", dx, 1.8, "back")), foot: [{ x: 1.1, y: 0.45, w: 1.2, d: 0.55, h: 7 }, ...[0.7, 1.7, 2.7].map((dx) => ({ x: dx - 0.35, y: 1.5, w: 0.7, d: 0.75, h: 16 }))] },
+  foosball: { spots: [stand("foosball", 1.7, 0.5, "front"), stand("foosball", 1.7, 2.5, "back")], foot: [{ x: 0.85, y: 1.1, w: 1.7, d: 0.8, h: 13 }] },
+  coffee: { spots: [1.3, 2.3].map((dx) => stand("coffee", dx, 1.7, "back")), foot: [{ x: 0.6, y: 0.3, w: 2.4, d: 0.55, h: 22 }] }
+});
+var CYCLE = Object.freeze(["console", "table", "bean", "arm", "foosball", "coffee"]);
+function loungeKinds(n) {
+  const kinds = ["sofa"];
+  let cap = BLOCKS.sofa.spots.length;
+  for (let i = 0; cap < n; i++) {
+    const k = CYCLE[i % CYCLE.length];
+    kinds.push(k);
+    cap += BLOCKS[k].spots.length;
+  }
+  return kinds;
+}
+var hallFront = (podsD) => BAND_Y + BLOCK_D * Math.max(1, Math.ceil((podsD + 1 - BAND_Y) / BLOCK_D));
+function cellAt(k, cols, front) {
+  const strip = 2 * Math.max(0, Math.round((front - BAND_Y) / BLOCK_D));
+  if (k < strip) return { x: k % 2 * BLOCK_W, y: BAND_Y + Math.floor(k / 2) * BLOCK_D };
+  const q = k - strip;
+  return { x: 2 * BLOCK_W - (q % cols + 1) * BLOCK_W, y: front + Math.floor(q / cols) * BLOCK_D };
+}
+function loungeShape(n, cols, front) {
+  const c = Math.max(2, cols);
+  const blocks = [];
+  const spots = [];
+  const seen = {};
+  let d = SOFA_BOTTOM;
+  let left2 = 0;
+  loungeKinds(n).forEach((kind, i) => {
+    const o = i === 0 ? { x: 0, y: 0 } : cellAt(i - 1, c, front);
+    seen[kind] = (seen[kind] || 0) + 1;
+    const id = kind === "sofa" ? "sofa" : `${kind}-${seen[kind]}`;
+    const def = BLOCKS[kind];
+    const ids = def.spots.map((s, j) => {
+      const sp = { id: `${id}.${j}`, kind: s.kind, x: o.x + s.dx, y: o.y + s.dy, z: s.z, facing: s.facing, seat: s.seat, block: id };
+      spots.push(sp);
+      return sp.id;
+    });
+    if (i > 0) {
+      d = Math.max(d, o.y + BLOCK_D);
+      left2 = Math.min(left2, o.x);
+    }
+    blocks.push({ id, kind, x: o.x, y: o.y, spots: ids });
+  });
+  return { w: 2 * BLOCK_W, left: left2, d, blocks, spots, cols: c };
+}
+function footprints(blocks) {
+  return blocks.flatMap((b) => BLOCKS[b.kind].foot.map((f) => ({ kind: b.kind, x: b.x + f.x, y: b.y + f.y, w: f.w, d: f.d, h: f.h })));
+}
+function slotsOf(names) {
+  const list = [...new Set(names)].map((n) => ({ n, h: hash(String(n)) }));
+  list.sort((p, q) => p.h - q.h || (p.n < q.n ? -1 : p.n > q.n ? 1 : 0));
+  return new Map(list.map((e, i) => [e.n, i]));
+}
+
+// src/scene/projects.js
+var PROJECT_HUES = Object.freeze([178, 330, 45, 268, 95, 12, 230, 300]);
+function projectRanks(boards) {
+  const list = [...boards || []].map((b) => ({ slug: b.slug, at: Number(b.createdMs ?? b.createdAt ?? 0) || 0 }));
+  list.sort((p, q) => p.at - q.at || String(p.slug).localeCompare(String(q.slug), "en"));
+  return new Map(list.map((b, i) => [b.slug, i]));
+}
+var hueOfSlug = (slug, ranks) => ranks?.has(slug) ? PROJECT_HUES[ranks.get(slug) % PROJECT_HUES.length] : hash(`${slug}@0`) % 360;
+var projectColor = (hue) => `hsl(${hue} 55% 48%)`;
+function dimOf(project2, layout2) {
+  if (!project2 || !layout2?.pods?.some((p) => p.b.slug === project2)) return null;
+  return { boards: layout2.pods.map((p) => p.b.slug).filter((s) => s !== project2), hall: true, project: project2 };
+}
+function projectColors(boards) {
+  const ranks = projectRanks(boards);
+  return new Map([...ranks.keys()].map((slug) => [slug, projectColor(hueOfSlug(slug, ranks))]));
+}
+var BOT_HUES = Object.freeze([[212, 70, 52], [145, 55, 42], [275, 55, 58], [355, 70, 55], [185, 70, 40], [75, 60, 40], [305, 60, 48], [230, 35, 40], [165, 45, 30], [0, 0, 50]]);
+function botColors(names) {
+  const out = /* @__PURE__ */ new Map();
+  [...names || []].forEach((name, i) => {
+    const [h, s, l] = BOT_HUES[i % BOT_HUES.length];
+    out.set(name, `hsl(${h} ${s}% ${l}%)`);
+  });
+  return out;
+}
+var nextProjectColor = (boards) => projectColor(PROJECT_HUES[(boards?.length || 0) % PROJECT_HUES.length]);
+
+// src/scene/layout.js
+var localeName = (p, q) => p.name.localeCompare(q.name, "en");
+function layoutScene(model) {
+  const agents = model.agents || [];
+  const classic = Boolean(model.classic);
+  const boards = model.boards || [];
+  const known2 = new Set(boards.map((b) => b.slug));
+  const pods = [];
+  const ranks = projectRanks(boards);
+  for (const b of boards) {
+    const members = seatOrder(agents.filter((a) => a.home === b.slug).sort(localeName), model.seating);
+    const n = Math.max(2, members.length);
+    const cols = Math.ceil(n / 2);
+    const w = Math.max(2.6, cols * SW);
+    pods.push({ b, w, n, cols, members, hue: hueOfSlug(b.slug, ranks) });
+  }
+  const GAP = 1.7;
+  const PITCH = TD + 3.6;
+  const LOUNGE_W = 4.4 + 2.4 + 0.4;
+  const pack = (r) => {
+    const target2 = pods.reduce((s, p) => s + p.w + GAP, 0) / r;
+    const rows2 = [[]];
+    let acc = 0;
+    for (const p of pods) {
+      if (acc > 0 && acc + p.w / 2 > target2 && rows2.length < r) {
+        rows2.push([]);
+        acc = 0;
+      }
+      rows2[rows2.length - 1].push(p);
+      acc += p.w + GAP;
+    }
+    return rows2;
+  };
+  let rows = pack(1);
+  let shape = null;
+  let bestScore = Infinity;
+  for (let r = 1; r <= Math.max(1, Math.min(4, pods.length)); r++) {
+    const rs = pack(r);
+    const podsW = Math.max(...rs.map((row) => row.reduce((s, p) => s + p.w + GAP, GAP)));
+    const podsD = TY + (rs.length - 1) * PITCH + TD + 1.9;
+    const maxCols = classic ? 2 : Math.max(2, Math.floor((podsW - 0.4 + 2 * BLOCK_W - 0.6) / BLOCK_W));
+    for (let c = 2; c <= maxCols; c++) {
+      const sh = classic ? null : loungeShape(agents.length, c, hallFront(podsD));
+      const wide2 = podsW + (classic ? LOUNGE_W : 2 * BLOCK_W + 0.4);
+      const deep = classic ? podsD : Math.max(podsD, sh.d + 1.2);
+      const score = Math.abs(Math.log(wide2 / deep / 2.6)) + (r - 1) * 0.12 + (c - 2) * 0.02;
+      if (score < bestScore) {
+        bestScore = score;
+        rows = rs;
+        shape = sh;
+      }
+    }
+  }
+  rows.forEach((row, ri) => {
+    let x = GAP;
+    const y0 = TY + ri * PITCH;
+    for (const p of row) {
+      p.x0 = x;
+      p.y0 = p.yc = y0;
+      p.row = ri;
+      p.seats = [];
+      for (let i = 0; i < p.n; i++) {
+        const sr = i < p.cols ? 0 : 1;
+        const col = sr ? i - p.cols : i;
+        const sx = x + (p.w - p.cols * SW) / 2 + col * SW + SW / 2;
+        const owner = p.members[i] || null;
+        const away = Boolean(owner) && !classic && presenceOf(owner, known2) === "lounge";
+        p.seats.push({ row: sr, x: sx, y: sr ? y0 + TD + 0.5 : y0 - 0.5, agent: away ? null : owner, owner, away });
+      }
+      x += p.w + GAP;
+    }
+  });
+  const ordered = rows.flat();
+  const podsEnd = Math.max(GAP, ...rows.map((row) => row.reduce((s, p) => s + p.w + GAP, GAP)));
+  const wallFrom = 1.3;
+  const wallTo = podsEnd - 0.6;
+  const slot = (wallTo - wallFrom) / Math.max(1, ordered.length);
+  const furniture = [];
+  ordered.forEach((p, i) => {
+    if (rows.length === 1) {
+      p.wx0 = p.x0;
+      p.ww = p.w;
+      furniture.push(p.x0 + p.w + 0.85);
+      return;
+    }
+    const roomy = slot >= 3.1;
+    p.wx0 = wallFrom + i * slot;
+    p.ww = Math.min(slot - (roomy ? 1.6 : 0.25), 4.5);
+    if (roomy && i < ordered.length - 1) furniture.push(p.wx0 + p.ww + (slot - p.ww) / 2);
+  });
+  const L0 = podsEnd - 0.4;
+  const lounge = classic ? classicLounge(agents, known2, L0) : loungeOf(agents, known2, shape, L0);
+  const podsY = TY + (rows.length - 1) * PITCH + TD + 1.9;
+  const X = L0 + 4.4 + 2.4;
+  const Y = classic ? Math.max(podsY, lounge.armRows ? 4.1 + (lounge.armRows - 1) * 1.25 + 1.4 : 0, TY + TD + 1.9) : Math.max(podsY, lounge.d + 1.2);
+  delete lounge.armRows;
+  lounge.you = { x: L0 + 4.4 + 1.35, y: 2.6 };
+  const ox = Math.ceil((Y + CAP) * TW2) + 10;
+  const oy = WH + 46;
+  const W = Math.ceil(ox + (X + CAP) * TW2) + 10;
+  const H = Math.ceil(oy + (X + Y) * TH2 + SLAB) + 6;
+  return { W, H, pods: ordered, lounge, rows: rows.length, furniture, cabinetY: Math.max(4, Y - 2.2), X, Y, you: lounge.you, origin: { ox, oy } };
+}
+function classicLounge(agents, known2, L0) {
+  const hall = agents.filter((a) => !a.home || !known2.has(a.home));
+  const lounge = { x0: L0, w: 4.4, seats: [] };
+  hall.forEach((a, i) => {
+    if (i < 3) lounge.seats.push({ kind: "sofa", x: L0 + 1.1 + i * 0.8, y: 1.95, z: 6, facing: "front", agent: a, hall: true });
+    else {
+      const k = i - 3;
+      lounge.seats.push({ kind: "arm", x: L0 + 0.9 + k % 3 * 1.1, y: 4.1 + Math.floor(k / 3) * 1.25, z: 7, facing: "back", agent: a, hall: true });
+    }
+  });
+  lounge.armRows = Math.ceil(Math.max(0, hall.length - 3) / 3);
+  lounge.d = 0;
+  lounge.front = Math.max(5.9, ...lounge.seats.filter((s) => s.kind === "arm").map((s) => s.y + 1.5));
+  return lounge;
+}
+function loungeOf(agents, known2, shape, L0) {
+  const spots = shape.spots.map((s) => ({ ...s, x: L0 + s.x }));
+  const blocks = shape.blocks.map((b) => ({ ...b, x: L0 + b.x }));
+  const slots = slotsOf(agents.map((a) => a.name));
+  const seats = [];
+  for (const a of agents) {
+    if (presenceOf(a, known2) !== "lounge") continue;
+    const index = slots.get(a.name);
+    const sp = spots[index];
+    seats.push({ index, spot: sp.id, agent: a, kind: sp.kind, x: sp.x, y: sp.y, z: sp.z, facing: sp.facing, seat: sp.seat, hall: !a.home || !known2.has(a.home) });
+  }
+  seats.sort((p, q) => p.index - q.index);
+  for (const s of seats) delete s.index;
+  const used = shape.blocks.length > 1;
+  const lx = L0 + (used && shape.left < 0 ? (shape.left + shape.w) / 2 : shape.w / 2);
+  return { x0: L0, w: shape.w, left: L0 + shape.left, d: shape.d, cols: shape.cols, front: Math.max(5.9, shape.d + 0.9), label: { x: lx, y: shape.d - 0.1, span: Math.max(1.6, (shape.w - shape.left) / 2 - 1.2) }, blocks, spots, seats };
+}
+function project(layout2, x, y, z = 0) {
+  return projectAt(layout2.origin.ox, layout2.origin.oy, x, y, z);
+}
+function anchors(layout2) {
+  const out = [];
+  for (const p of layout2.pods) {
+    for (const s of p.seats) {
+      if (!s.agent) continue;
+      const [sx, sy] = project(layout2, s.x, s.y, SEAT_Z);
+      out.push({ name: s.agent.name, sx, sy, below: s.row === 1, pod: p.b.slug });
+    }
+  }
+  for (const s of layout2.lounge.seats) {
+    const [sx, sy] = project(layout2, s.x, s.y, 7);
+    out.push({ name: s.agent.name, sx, sy, below: s.facing === "back", pod: null });
+  }
+  return out;
+}
+var loungeFurniture = (layout2) => footprints(layout2.lounge.blocks || []);
+function boardAnchors(layout2) {
+  return layout2.pods.map((p) => {
+    const [sx, sy] = project(layout2, p.x0 + p.w / 2, p.y0 + TD + 1.2, 0);
+    return { slug: p.b.slug, sx, sy };
+  });
 }
 
 // src/scene/clock.js
@@ -13206,6 +13472,10 @@ function buildBase(layout2, model) {
   };
   pods.forEach((p) => lamp(p.x0 + p.w / 2, p.y0 + TD / 2));
   lamp(lounge.x0 + 2, 3);
+  for (const b of (lounge.blocks || []).slice(1)) {
+    const [x, y] = P(b.x + 1.7, b.y + 1.5, 10);
+    lights.push({ x, y, rx: 62, ry: 34, p: night ? art ? 0.7 : 0.9 : 0.1, c: [1, 0.82, 0.55] });
+  }
   if (night) {
     for (const p of pods) {
       for (const s of p.seats) {
@@ -13369,166 +13639,17 @@ function buildBase(layout2, model) {
   });
   pods.forEach((p) => rug(p.x0 - 0.45, p.y0 - 1.2, p.w + 0.9, TD + 2.4, p.hue));
   rug(lounge.x0 + 0.3, 1.6, 3.4, 3.6, 30);
+  const RUGS = { console: 215, arm: 30, bean: 150 };
+  for (const b of lounge.blocks || []) if (RUGS[b.kind]) rug(b.x + 0.2, b.y + 0.15, 3, 2.6, RUGS[b.kind]);
   pods.forEach((p) => {
     shadow(px, p.x0 + (art ? 0.22 : 0.1), p.y0 + 0.15, p.w, TD, art ? 0.66 : 0.78);
     p.seats.forEach((s) => shadow(px, s.x - (art ? 0.26 : 0.32), s.y - 0.28, 0.66, 0.62, art ? 0.7 : 0.8));
   });
   shadow(px, lounge.x0 + (art ? 0.62 : 0.5), 1.45, 2.8, 0.95, art ? 0.66 : 0.75);
+  for (const f of loungeFurniture(layout2)) if (f.kind !== "sofa") shadow(px, f.x + 0.22, f.y + 0.15, f.w, f.d, 0.66);
+  for (const sp of lounge.spots || []) if (sp.kind !== "sofa") shadow(px, sp.x - 0.26, sp.y - 0.28, 0.6, 0.56, 0.7);
   if (art) for (const f of floorProps(layout2)) f.kind === "table" ? shadow(px, f.x - 0.78, f.y - 0.45, 1.8, 1, 0.68) : shadow(px, f.x - 0.2, f.y - 0.3, 0.6, 0.6, 0.72);
   return { W, H, d: px.d, L: px.L };
-}
-
-// src/scene/projects.js
-var PROJECT_HUES = Object.freeze([178, 330, 45, 268, 95, 12, 230, 300]);
-function projectRanks(boards) {
-  const list = [...boards || []].map((b) => ({ slug: b.slug, at: Number(b.createdMs ?? b.createdAt ?? 0) || 0 }));
-  list.sort((p, q) => p.at - q.at || String(p.slug).localeCompare(String(q.slug), "en"));
-  return new Map(list.map((b, i) => [b.slug, i]));
-}
-var hueOfSlug = (slug, ranks) => ranks?.has(slug) ? PROJECT_HUES[ranks.get(slug) % PROJECT_HUES.length] : hash(`${slug}@0`) % 360;
-var projectColor = (hue) => `hsl(${hue} 55% 48%)`;
-function dimOf(project2, layout2) {
-  if (!project2 || !layout2?.pods?.some((p) => p.b.slug === project2)) return null;
-  return { boards: layout2.pods.map((p) => p.b.slug).filter((s) => s !== project2), hall: true };
-}
-function projectColors(boards) {
-  const ranks = projectRanks(boards);
-  return new Map([...ranks.keys()].map((slug) => [slug, projectColor(hueOfSlug(slug, ranks))]));
-}
-var BOT_HUES = Object.freeze([[212, 70, 52], [145, 55, 42], [275, 55, 58], [355, 70, 55], [185, 70, 40], [75, 60, 40], [305, 60, 48], [230, 35, 40], [165, 45, 30], [0, 0, 50]]);
-function botColors(names) {
-  const out = /* @__PURE__ */ new Map();
-  [...names || []].forEach((name, i) => {
-    const [h, s, l] = BOT_HUES[i % BOT_HUES.length];
-    out.set(name, `hsl(${h} ${s}% ${l}%)`);
-  });
-  return out;
-}
-var nextProjectColor = (boards) => projectColor(PROJECT_HUES[(boards?.length || 0) % PROJECT_HUES.length]);
-
-// src/scene/layout.js
-var localeName = (p, q) => p.name.localeCompare(q.name, "en");
-function layoutScene(model) {
-  const agents = model.agents || [];
-  const boards = model.boards || [];
-  const known2 = new Set(boards.map((b) => b.slug));
-  const pods = [];
-  const ranks = projectRanks(boards);
-  for (const b of boards) {
-    const members = seatOrder(agents.filter((a) => a.home === b.slug).sort(localeName), model.seating);
-    const n = Math.max(2, members.length);
-    const cols = Math.ceil(n / 2);
-    const w = Math.max(2.6, cols * SW);
-    pods.push({ b, w, n, cols, members, hue: hueOfSlug(b.slug, ranks) });
-  }
-  const GAP = 1.7;
-  const PITCH = TD + 3.6;
-  const LOUNGE_W = 4.4 + 2.4 + 0.4;
-  const pack = (r) => {
-    const target2 = pods.reduce((s, p) => s + p.w + GAP, 0) / r;
-    const rows2 = [[]];
-    let acc = 0;
-    for (const p of pods) {
-      if (acc > 0 && acc + p.w / 2 > target2 && rows2.length < r) {
-        rows2.push([]);
-        acc = 0;
-      }
-      rows2[rows2.length - 1].push(p);
-      acc += p.w + GAP;
-    }
-    return rows2;
-  };
-  let rows = pack(1);
-  let bestScore = Infinity;
-  for (let r = 1; r <= Math.min(4, pods.length); r++) {
-    const rs = pack(r);
-    const wide2 = Math.max(...rs.map((row) => row.reduce((s, p) => s + p.w + GAP, GAP))) + LOUNGE_W;
-    const deep = TY + (rs.length - 1) * PITCH + TD + 1.9;
-    const score = Math.abs(Math.log(wide2 / deep / 2.6)) + (r - 1) * 0.12;
-    if (score < bestScore) {
-      bestScore = score;
-      rows = rs;
-    }
-  }
-  rows.forEach((row, ri) => {
-    let x = GAP;
-    const y0 = TY + ri * PITCH;
-    for (const p of row) {
-      p.x0 = x;
-      p.y0 = p.yc = y0;
-      p.row = ri;
-      p.seats = [];
-      for (let i = 0; i < p.n; i++) {
-        const sr = i < p.cols ? 0 : 1;
-        const col = sr ? i - p.cols : i;
-        const sx = x + (p.w - p.cols * SW) / 2 + col * SW + SW / 2;
-        p.seats.push({ row: sr, x: sx, y: sr ? y0 + TD + 0.5 : y0 - 0.5, agent: p.members[i] || null });
-      }
-      x += p.w + GAP;
-    }
-  });
-  const ordered = rows.flat();
-  const podsEnd = Math.max(GAP, ...rows.map((row) => row.reduce((s, p) => s + p.w + GAP, GAP)));
-  const wallFrom = 1.3;
-  const wallTo = podsEnd - 0.6;
-  const slot = (wallTo - wallFrom) / Math.max(1, ordered.length);
-  const furniture = [];
-  ordered.forEach((p, i) => {
-    if (rows.length === 1) {
-      p.wx0 = p.x0;
-      p.ww = p.w;
-      furniture.push(p.x0 + p.w + 0.85);
-      return;
-    }
-    const roomy = slot >= 3.1;
-    p.wx0 = wallFrom + i * slot;
-    p.ww = Math.min(slot - (roomy ? 1.6 : 0.25), 4.5);
-    if (roomy && i < ordered.length - 1) furniture.push(p.wx0 + p.ww + (slot - p.ww) / 2);
-  });
-  const hall = agents.filter((a) => !a.home || !known2.has(a.home));
-  const L0 = podsEnd - 0.4;
-  const lw = 4.4;
-  const lounge = { x0: L0, w: lw, seats: [] };
-  hall.forEach((a, i) => {
-    if (i < 3) lounge.seats.push({ kind: "sofa", x: L0 + 1.1 + i * 0.8, y: 1.95, agent: a });
-    else {
-      const k = i - 3;
-      lounge.seats.push({ kind: "arm", x: L0 + 0.9 + k % 3 * 1.1, y: 4.1 + Math.floor(k / 3) * 1.25, agent: a });
-    }
-  });
-  const armRows = Math.ceil(Math.max(0, hall.length - 3) / 3);
-  const X = L0 + lw + 2.4;
-  const Y = Math.max(TY + (rows.length - 1) * PITCH + TD + 1.9, armRows ? 4.1 + (armRows - 1) * 1.25 + 1.4 : 0, TY + TD + 1.9);
-  lounge.you = { x: L0 + lw + 1.35, y: 2.6 };
-  const ox = Math.ceil((Y + CAP) * TW2) + 10;
-  const oy = WH + 46;
-  const W = Math.ceil(ox + (X + CAP) * TW2) + 10;
-  const H = Math.ceil(oy + (X + Y) * TH2 + SLAB) + 6;
-  return { W, H, pods: ordered, lounge, rows: rows.length, furniture, cabinetY: Math.max(4, Y - 2.2), X, Y, you: lounge.you, origin: { ox, oy } };
-}
-function project(layout2, x, y, z = 0) {
-  return projectAt(layout2.origin.ox, layout2.origin.oy, x, y, z);
-}
-function anchors(layout2) {
-  const out = [];
-  for (const p of layout2.pods) {
-    for (const s of p.seats) {
-      if (!s.agent) continue;
-      const [sx, sy] = project(layout2, s.x, s.y, SEAT_Z);
-      out.push({ name: s.agent.name, sx, sy, below: s.row === 1, pod: p.b.slug });
-    }
-  }
-  for (const s of layout2.lounge.seats) {
-    const [sx, sy] = project(layout2, s.x, s.y, 7);
-    out.push({ name: s.agent.name, sx, sy, below: s.kind === "arm", pod: null });
-  }
-  return out;
-}
-function boardAnchors(layout2) {
-  return layout2.pods.map((p) => {
-    const [sx, sy] = project(layout2, p.x0 + p.w / 2, p.y0 + TD + 1.2, 0);
-    return { slug: p.b.slug, sx, sy };
-  });
 }
 
 // src/scene/agent.js
@@ -13789,7 +13910,7 @@ function spriteBoxes(layout2, opt) {
     out.push({ name: a.name, state: a.state, x0: ax + x0 - 2, y0: ay + y0 - 2, x1: ax + x1 + 3, y1: ay + y1 + 3 });
   };
   for (const p of layout2.pods) for (const s of p.seats) if (s.agent) add(s.agent, s.x, s.y, SEAT_Z, s.row ? "back" : "front");
-  for (const s of layout2.lounge.seats) s.kind === "sofa" ? add(s.agent, s.x, s.y, 6, "front", "sofa") : add(s.agent, s.x, s.y, 7, "back");
+  for (const s of layout2.lounge.seats) s.kind === "sofa" ? add(s.agent, s.x, s.y, 6, "front", "sofa") : add(s.agent, s.x, s.y, s.z ?? 7, s.facing ?? "back");
   return out;
 }
 function decorHulls(layout2) {
@@ -13805,7 +13926,11 @@ function decorHulls(layout2) {
     if (p.wx0 != null) H.push([P(p.wx0 + 0.2, 0, 67), P(p.wx0 + p.ww - 0.2, 0, 67), P(p.wx0 + p.ww - 0.2, 0, 29), P(p.wx0 + 0.2, 0, 29)]);
   }
   H.push(boxHull(L0 + 0.35, 1.4, 0, 3.1, 1.05, 22), boxHull(L0 + 1.1, 3, 0, 1.6, 0.8, 9));
-  for (const s of layout2.lounge.seats) if (s.kind === "arm") H.push(boxHull(s.x - 0.35, s.y - 0.3, 0, 0.7, 0.75, 16));
+  if (layout2.lounge.blocks) {
+    for (const f of loungeFurniture(layout2)) if (f.kind !== "sofa") H.push(boxHull(f.x, f.y, 0, f.w, f.d, f.h));
+  } else {
+    for (const s of layout2.lounge.seats) if (s.kind === "arm") H.push(boxHull(s.x - 0.35, s.y - 0.3, 0, 0.7, 0.75, 16));
+  }
   H.push(boxHull(layout2.you.x - 0.6, layout2.you.y - 0.35, 12, 1.2, 1.4, DESK_Z + 12), boxHull(0.2, layout2.Y - 0.95, 0, 0.7, 0.7, 34));
   for (const f of floorProps(layout2)) H.push(f.kind === "table" ? boxHull(f.x - 0.9, f.y - 0.95, 0, 1.8, 1.9, 24) : boxHull(f.x - 0.3, f.y - 0.3, 0, 0.6, 0.6, 32));
   return H;
@@ -14559,10 +14684,11 @@ function drawScene(layout2, base, model, frame = 0, opts = null) {
     const TY2 = p.y0;
     const r0 = p.seats.filter((s) => s.row === 0);
     const r1 = p.seats.filter((s) => s.row === 1);
+    const pull = (s) => s.away ? 0.34 : 0;
     for (const s of r0) {
       if (s.agent) halo(px, s.x, s.y, s.agent.state, frame, art);
-      drawChairBack(px, s.x, s.y, -1, art ? p.hue : null);
-      drawChairSeat(px, s.x, s.y);
+      drawChairBack(px, s.x, s.y - pull(s), -1, art ? p.hue : null);
+      drawChairSeat(px, s.x, s.y - pull(s));
       if (s.agent && s.agent.name === selected) ring(s.x, s.y, s.agent.state);
       if (s.agent) spriteAt(s.agent, s.x, s.y, SEAT_Z, "front");
     }
@@ -14575,8 +14701,8 @@ function drawScene(layout2, base, model, frame = 0, opts = null) {
       }
     }
     for (const s of r0) {
-      deskProps(px, s.x, TY2 + 0.12, s.agent, 0, sober, art ? frame : null);
-      const L = s.agent ? lookOf(s.agent.name) : null;
+      deskProps(px, s.x, TY2 + 0.12, s.owner, 0, sober, art ? frame : null);
+      const L = s.owner ? lookOf(s.owner.name) : null;
       if (L && L.dual) {
         drawMonitor(px, s.x - 0.62, TY2 + 0.5, 0.58, false);
         drawMonitor(px, s.x + 0.02, TY2 + 0.5, 0.58, false);
@@ -14584,49 +14710,130 @@ function drawScene(layout2, base, model, frame = 0, opts = null) {
     }
     box(px, p.x0 + 0.05, TY2 + TD / 2 - 0.03, DESK_Z, p.w - 0.1, 0.06, 9, { t: hslc(p.hue, 30, 70), l: hslc(p.hue, 34, 55), r: hslc(p.hue, 34, 44) });
     for (const s of r1) {
-      const L = s.agent ? lookOf(s.agent.name) : null;
+      const L = s.owner ? lookOf(s.owner.name) : null;
       if (L && L.dual) {
         drawMonitor(px, s.x - 0.6, TY2 + TD / 2 + 0.1, 0.58, true, s.agent, frame, night);
         drawMonitor(px, s.x + 0.02, TY2 + TD / 2 + 0.1, 0.58, true, s.agent, frame, night);
       } else drawMonitor(px, s.x - 0.36, TY2 + TD / 2 + 0.1, 0.72, true, s.agent, frame, night);
-      if (art) drawPile(px, s.x, TY2, 1, pileOf(s.agent));
-      deskProps(px, s.x, TY2 + TD - 0.36, s.agent, 1, sober, art ? frame : null, art && cupOff(pileOf(s.agent)));
+      if (art) drawPile(px, s.x, TY2, 1, pileOf(s.owner));
+      deskProps(px, s.x, TY2 + TD - 0.36, s.owner, 1, sober, art ? frame : null, art && cupOff(pileOf(s.owner)));
     }
     for (const s of r1) {
       if (s.agent) halo(px, s.x, s.y, s.agent.state, frame, art);
-      drawChairSeat(px, s.x, s.y);
+      drawChairSeat(px, s.x, s.y + pull(s));
       if (s.agent && s.agent.name === selected) ring(s.x, s.y, s.agent.state);
       const hung = art && s.agent?.state === "new";
       if (s.agent && !hung) spriteAt(s.agent, s.x, s.y, SEAT_Z, "back");
-      drawChairBack(px, s.x, s.y, 1, art ? p.hue : null);
+      drawChairBack(px, s.x, s.y + pull(s), 1, art ? p.hue : null);
       if (hung) spriteAt(s.agent, s.x, s.y + 0.3, SEAT_Z + 3, "back");
     }
     if (has("owl") && decor.owlBoard === p.b.slug) nightLight(px, p.x0 + p.w - 0.2, TY2 + TD - 0.25, night);
     if (incidents.includes(p.b.slug)) beacon(px, p.x0 + p.w / 2, TY2 + TD / 2, frame);
     if (!sober) {
-      for (const s of p.seats) if (s.agent && (decor.recruits || []).includes(s.agent.name)) movingBox(px, s.x + 0.62, s.y + (s.row ? 0.15 : -0.1));
+      for (const s of p.seats) if (s.owner && (decor.recruits || []).includes(s.owner.name)) movingBox(px, s.x + 0.62, s.y + (s.row ? 0.15 : -0.1));
     }
   });
+  function drawBlocks() {
+    const seatBy = new Map(lounge.seats.map((s) => [s.spot, s]));
+    const spotBy = new Map(lounge.spots.map((s) => [s.id, s]));
+    const wood = { t: PAL.woodT, l: PAL.wood, r: PAL.woodD, hi: mulc(PAL.woodT, 1.15) };
+    const cush = { t: PAL.sofaT, l: PAL.sofa, r: PAL.sofaD };
+    const place = (id) => {
+      const sp = spotBy.get(id);
+      const s = seatBy.get(id);
+      const a = s ? s.agent : null;
+      if (a) halo(px, sp.x, sp.y, a.state, frame, art);
+      const rimmed = sp.kind === "arm" || sp.kind === "console";
+      if (rimmed) box(px, sp.x - 0.35, sp.y - 0.3, 0, 0.7, 0.6, 7, cush);
+      else if (sp.kind === "bean") box(px, sp.x - 0.38, sp.y - 0.3, 0, 0.76, 0.6, 5, shadeFor(hslc(hash(sp.id) % 360, 42, 52)));
+      else {
+        box(px, sp.x - 0.04, sp.y - 0.04, 0, 0.08, 0.08, sp.z - 2, shadeFor(PAL.chairBase));
+        box(px, sp.x - 0.2, sp.y - 0.2, sp.z - 2, 0.4, 0.4, 2, { t: PAL.cushion, l: mulc(PAL.cushion, 0.84), r: mulc(PAL.cushion, 0.7) });
+      }
+      const hung = rimmed && art && a?.state === "new";
+      if (a) {
+        if (a.name === selected) ring(sp.x, sp.y, a.state);
+        if (!hung) spriteAt(a, sp.x, sp.y, sp.z, sp.facing, void 0, washHall(a));
+      }
+      if (rimmed) box(px, sp.x - 0.35, sp.y + 0.25, 0, 0.7, 0.18, 15, cush);
+      if (hung) spriteAt(a, sp.x, sp.y + 0.3, 9, "back", void 0, washHall(a));
+    };
+    const prop = (b, name) => {
+      const X0 = b.x;
+      const Y0 = b.y;
+      switch (name) {
+        case "tv":
+          box(px, X0 + 0.75, Y0 + 0.2, 0, 1.9, 0.45, 8, wood);
+          box(px, X0 + 0.85, Y0 + 0.3, 8, 1.7, 0.1, 13, { t: PAL.bezel, l: hx("#35609a"), r: PAL.bezel });
+          break;
+        case "table":
+          box(px, X0 + 1.6, Y0 + 1.4, 0, 0.2, 0.2, 12, shadeFor(PAL.leg));
+          box(px, X0 + 0.95, Y0 + 1.1, 12, 1.5, 0.8, 2, wood);
+          box(px, X0 + 1.2, Y0 + 1.25, 14, 0.14, 0.14, 3, shadeFor(hx("#f2efe9")));
+          box(px, X0 + 1.85, Y0 + 1.45, 14, 0.14, 0.14, 3, shadeFor(hx("#e76f51")));
+          break;
+        case "shelf":
+          box(px, X0 + 0.5, Y0 + 0.25, 0, 2.4, 0.4, 28, { t: PAL.woodT, l: PAL.wood, r: PAL.woodD });
+          for (let k = 0; k < 3; k++) {
+            for (let j = 0; j < 11; j++) {
+              const [bx, by4] = P(X0 + 0.58 + j * 0.2, Y0 + 0.65, 4 + k * 8);
+              const c = hslc(hash("lb" + k + j) % 360, 45, 52);
+              for (let t = 0; t < 6; t++) {
+                px.put(Math.round(bx), Math.round(by4) - t, c);
+                px.put(Math.round(bx) + 1, Math.round(by4) - t + 1, mulc(c, 0.8));
+              }
+            }
+          }
+          break;
+        case "low":
+          box(px, X0 + 1.1, Y0 + 0.45, 0, 1.2, 0.55, 6, wood);
+          box(px, X0 + 1.4, Y0 + 0.6, 6, 0.14, 0.14, 3, shadeFor(hx("#f2efe9")));
+          break;
+        case "fb":
+          box(px, X0 + 0.85, Y0 + 1.1, 0, 1.7, 0.8, 12, { t: hx("#3f8a52"), l: PAL.wood, r: PAL.woodD, hi: hx("#9bd3a6") });
+          px.line(P(X0 + 1.7, Y0 + 1.1, 12), P(X0 + 1.7, Y0 + 1.9, 12), E(hx("#e8efe9")));
+          break;
+        case "bar":
+          box(px, X0 + 0.6, Y0 + 0.3, 0, 2.4, 0.55, 15, { t: PAL.counterT, l: PAL.cab, r: PAL.cabD, hi: hx("#ffffff") });
+          box(px, X0 + 0.8, Y0 + 0.38, 15, 0.35, 0.3, 9, { t: hx("#3a3f48"), l: hx("#2b2f36"), r: hx("#22252b") });
+          box(px, X0 + 1.5, Y0 + 0.5, 15, 0.14, 0.14, 3, shadeFor(hx("#f2efe9")));
+          if (art) steam(px, X0 + 1.57, Y0 + 0.57, 18, frame);
+          break;
+        default:
+          break;
+      }
+    };
+    const ORDER3 = { console: ["tv", 0, 1, 2], table: [0, 1, "table", 2, 3], bean: ["shelf", 0, 1, 2], arm: ["low", 0, 1, 2], foosball: [0, "fb", 1], coffee: ["bar", 0, 1] };
+    for (const b of [...lounge.blocks].sort((p, q) => p.y - q.y || p.x - q.x)) {
+      for (const step of ORDER3[b.kind] || []) typeof step === "number" ? place(b.spots[step]) : prop(b, step);
+    }
+  }
   box(px, L0 + 0.5, 1.4, 0, 2.8, 0.3, 21, { t: PAL.sofaT, l: PAL.sofa, r: PAL.sofaD });
   box(px, L0 + 0.5, 1.75, 0, 2.8, 0.7, 7, { t: PAL.sofaT, l: PAL.sofa, r: PAL.sofaD });
   box(px, L0 + 0.35, 1.45, 0, 0.18, 1, 11, { t: PAL.sofaT, l: PAL.sofa, r: PAL.sofaD });
   box(px, L0 + 3.27, 1.45, 0, 0.18, 1, 11, { t: PAL.sofaT, l: PAL.sofa, r: PAL.sofaD });
-  for (const s of lounge.seats) halo(px, s.x, s.y + (s.kind === "sofa" ? 0.35 : 0), s.agent.state, frame, art);
-  for (const s of lounge.seats.filter((s2) => s2.kind === "sofa")) {
-    if (s.agent.name === selected) ring(s.x, s.y, s.agent.state);
-    spriteAt(s.agent, s.x, s.y, 6, "front", "sofa", Boolean(dim?.hall));
+  const washHall = (a) => Boolean(dim?.hall) && (dim.project == null || a.home !== dim.project);
+  const sofaSeats = lounge.seats.filter((s) => s.kind === "sofa");
+  for (const s of lounge.blocks ? sofaSeats : lounge.seats) halo(px, s.x, s.y + (s.kind === "sofa" ? 0.35 : 0), s.agent.state, frame, art);
+  for (const s of sofaSeats) {
+    if (!lounge.blocks && s.agent.name === selected) ring(s.x, s.y, s.agent.state);
+    spriteAt(s.agent, s.x, s.y, 6, "front", "sofa", washHall(s.agent));
   }
   box(px, L0 + 0.5, 2.38, 0, 2.8, 0.07, 5, { t: PAL.sofaT, l: PAL.sofaD, r: PAL.sofaD });
+  if (lounge.blocks) {
+    for (const s of sofaSeats) if (s.agent.name === selected) ring(s.x, s.y + 0.6, s.agent.state);
+  }
   if (!lounge.seats.length) box(px, L0 + 1.3, 1.6, 7, 0.4, 0.25, 6, shadeFor(PAL.cushion));
   box(px, L0 + 1.1, 3, 0, 1.6, 0.8, 6, { t: PAL.woodT, l: PAL.wood, r: PAL.woodD, hi: mulc(PAL.woodT, 1.15) });
   box(px, L0 + 1.4, 3.2, 6, 0.3, 0.22, 2, shadeFor(hx("#d9644c")));
-  for (const s of lounge.seats.filter((s2) => s2.kind === "arm")) {
+  if (lounge.blocks) drawBlocks();
+  else for (const s of lounge.seats.filter((s2) => s2.kind === "arm")) {
     box(px, s.x - 0.35, s.y - 0.3, 0, 0.7, 0.6, 7, { t: PAL.sofaT, l: PAL.sofa, r: PAL.sofaD });
     if (s.agent.name === selected) ring(s.x, s.y, s.agent.state);
     const hung = art && s.agent.state === "new";
-    if (!hung) spriteAt(s.agent, s.x, s.y, 7, "back", void 0, Boolean(dim?.hall));
+    if (!hung) spriteAt(s.agent, s.x, s.y, 7, "back", void 0, washHall(s.agent));
     box(px, s.x - 0.35, s.y + 0.25, 0, 0.7, 0.18, 15, { t: PAL.sofaT, l: PAL.sofa, r: PAL.sofaD });
-    if (hung) spriteAt(s.agent, s.x, s.y + 0.3, 9, "back", void 0, Boolean(dim?.hall));
+    if (hung) spriteAt(s.agent, s.x, s.y + 0.3, 9, "back", void 0, washHall(s.agent));
   }
   if (sober) plant(px, 0.55, Y - 0.6, true);
   else {
@@ -14639,7 +14846,7 @@ function drawScene(layout2, base, model, frame = 0, opts = null) {
   if (has("fire")) extinguisher(px, L0 + 4.5, 0.22);
   if (!sober) {
     const mood = decor.mascotMood === "hidden" ? "hide" : decor.mascotMood;
-    if (mood) mascot(px, L0 + 3.05, 4.15, mood, frame);
+    if (mood) mascot(px, L0 + 3.05, lounge.blocks ? 3.6 : 4.15, mood, frame);
     if (decor.season === "halloween") pumpkin(px, L0 + 3.9, 1.3);
     if (decor.season === "xmas") xmasTree(px, L0 + 3.85, 1.25, frame);
   }
@@ -21093,6 +21300,8 @@ var baseKeyOf = (layout2, model) => JSON.stringify([
   model.seating,
   layout2.pods.map((p) => p.seats.map((s) => s.agent?.name ?? null)),
   // who sits where (the Seating function moves the neighbours, hence the lights and shadows)
+  layout2.lounge.seats.map((s) => [s.spot ?? null, s.agent.name]),
+  // and who is away from their desk, and on which place of the common room
   model.agents.map((a) => [a.name, a.home, a.state, a.sleepy, a.roleOverride, a.modelRole, a.description, a.skills, a.copiedSkills]),
   model.boards.map((b) => [b.slug, b.total, b.counts])
 ]);
@@ -21316,7 +21525,8 @@ function OfficeScene({ office, profiles, nowMs, night, selected, onSelect, onOpe
     }).filter(Boolean);
     const modes = (z) => z.hasAttribute("data-hall") ? ["full", "dot"] : ["full", "short", "dot"];
     const bas = new Map(boardAnchors(layout2).map((b) => [b.slug, b]));
-    const [hx0, hy0] = project(layout2, layout2.lounge.x0 + 2, 5.2, 0);
+    const hallLabel = layout2.lounge.label ?? { x: layout2.lounge.x0 + 2, y: 5.2, span: 1.6 };
+    const [hx0, hy0] = project(layout2, hallLabel.x, hallLabel.y, 0);
     const islands = zones.map((z) => {
       const hall = z.hasAttribute("data-hall");
       const b = hall ? null : bas.get(z.dataset.board);
@@ -21325,7 +21535,7 @@ function OfficeScene({ office, profiles, nowMs, night, selected, onSelect, onOpe
         z.dataset.isl = mode;
         return { w: z.offsetWidth, h: z.offsetHeight, mode };
       });
-      return { key: hall ? "hall" : z.dataset.board, sizes, a: hall ? [hx0, hy0] : [b?.sx ?? 0, b?.sy ?? 0], span: (hall ? 1.6 : (pod?.w ?? 2) / 2) * TW2 };
+      return { key: hall ? "hall" : z.dataset.board, sizes, a: hall ? [hx0, hy0] : [b?.sx ?? 0, b?.sy ?? 0], span: (hall ? hallLabel.span : (pod?.w ?? 2) / 2) * TW2 };
     });
     const res = placeLabels({ agents, islands, sprites, frac, S, size: { w: layout2.W * S, h: layout2.H * S } });
     zones.forEach((z) => {
@@ -26144,7 +26354,9 @@ function OfficePage({ ctx }) {
   const cursorNow = replayData ? clampCursor(cursor ?? replayData.toMs, replayData) : null;
   const cursorLate = useDeferredValue(cursorNow);
   const cursorMs = replayData && cursorLate != null ? clampCursor(cursorLate, replayData) : cursorNow;
-  const replayOffice = useMemo17(() => replayData && cursorMs != null ? officeAt(desks, replayData, cursorMs) : null, [desks, replayData, cursorMs]);
+  const homesKey = JSON.stringify(liveOffice.agents.map((a) => [a.name, a.home]));
+  const homes = useMemo17(() => new Map(JSON.parse(homesKey)), [homesKey]);
+  const replayOffice = useMemo17(() => replayData && cursorMs != null ? officeAt(desks, replayData, cursorMs, homes) : null, [desks, replayData, cursorMs, homes]);
   const entries = useMemo17(() => replayData ? journalOf(replayData) : [], [replayData]);
   const office = replayOffice ?? liveOffice;
   const nowMs = replayOffice ? cursorMs : liveNow;

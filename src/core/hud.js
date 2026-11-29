@@ -115,10 +115,13 @@ export function chooseView({ availW, availH, W, H, dpr = 1, people = 0 }) {
 /** Placed agents, whichever room they sit in. */
 export const countPeople = layout => layout.pods.reduce((n, p) => n + p.seats.filter(s => s.agent).length, 0) + layout.lounge.seats.length
 
-/** Same facts as the scene, grouped for the list: one zone per board (even an empty one), then the common room. */
+/**
+ * Same facts as the scene, grouped for the list: one zone per board (even an empty one), then the common room. A bot that rests in the
+ * common room stays listed under ITS board (with its state): the common room of the list is for the bots that have no board.
+ */
 export function listZones(layout) {
-  const zones = layout.pods.map(p => ({ key: `b:${p.b.slug}`, board: p.b, agents: p.seats.filter(s => s.agent).map(s => s.agent) }))
-  const hall = layout.lounge.seats.map(s => s.agent)
+  const zones = layout.pods.map(p => ({ key: `b:${p.b.slug}`, board: p.b, agents: p.seats.map(s => s.owner ?? s.agent).filter(Boolean) }))
+  const hall = layout.lounge.seats.filter(s => s.hall).map(s => s.agent)
   if (hall.length) zones.push({ key: 'hall', board: null, agents: hall })
   return zones
 }

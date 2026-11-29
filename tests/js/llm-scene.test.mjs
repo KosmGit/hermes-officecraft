@@ -261,7 +261,7 @@ test('a seating is made safe: a shape the engine does not know is no seating; th
   assert.deepEqual(normalizeSeating({ mode: 'model', pairs: [{ a: 'a', b: 'b' }, { a: 'b', b: 'a' }, { a: 7, b: 'c' }, { a: 'b', b: 'c', why: 'relay' }] }).pairs, [{ a: 'a', b: 'b' }, { a: 'b', b: 'c' }], 'a bad or repeated pair is dropped')
   // layout: seats follow the seating; back to null = the layout of the default order, to the pixel
   const off = office(9, 1)
-  const names = pod => pod.seats.map(s => s.agent?.name ?? null)
+  const names = pod => pod.seats.map(s => s.owner?.name ?? null)   // the owners of the desks: the seating moves desks, not who is at work
   const plain = layoutScene(toSceneModel(off, { nowMs: 1e12 }))
   const inPod = [...off.agents].map(a => a.name).filter(n => plain.pods[0].members.some(m => m.name === n))
   const mixed = [...inPod.filter((_, i) => i % 2 === 0), ...inPod.filter((_, i) => i % 2 === 1)]   // not the default order
@@ -273,8 +273,8 @@ test('a seating is made safe: a shape the engine does not know is no seating; th
   assert.deepEqual(names(layoutScene(toSceneModel(off, { nowMs: 1e12, seating: null })).pods[0]), names(plain.pods[0]))
   assert.equal(differing(drawScene(plain, buildBase(plain, toSceneModel(off, { nowMs: 1e12 })), toSceneModel(off, { nowMs: 1e12 }), 1).d, drawScene(layoutScene(toSceneModel(off, { nowMs: 1e12, seating: null })), buildBase(plain, toSceneModel(off, { nowMs: 1e12 })), toSceneModel(off, { nowMs: 1e12, seating: null }), 1).d), 0, 'revert = the default pixels')
   // the model and the layout see the same agents: nobody is lost or doubled by a seating
-  const seen = placed.pods.flatMap(p => p.seats.map(s => s.agent?.name).filter(Boolean)).sort()
-  assert.deepEqual(seen, plain.pods.flatMap(p => p.seats.map(s => s.agent?.name).filter(Boolean)).sort())
+  const seen = placed.pods.flatMap(p => p.seats.map(s => s.owner?.name).filter(Boolean)).sort()
+  assert.deepEqual(seen, plain.pods.flatMap(p => p.seats.map(s => s.owner?.name).filter(Boolean)).sort())
 })
 
 test('the choice of seating: off or sober or the default choice = nothing; hand-offs by default; the model\'s order only once kept', () => {
@@ -614,7 +614,7 @@ test('any hand-offs give a permutation of the pod: every agent once, in a dense 
   const agents = [...'abcdef'].map(n => ({ name: n, state: 'idle', home: 'b', description: '', lastActivityMs: 1, officeMeta: {} }))
   const ring = [...'abcdef'].map((n, i, a) => [n, a[(i + 1) % a.length], 6 - (i % 3)])
   const pod = layoutScene(toSceneModel({ agents, boards, ops: null }, { nowMs: 1e12, seating: { mode: 'relays', weights: ring } })).pods[0]
-  assert.deepEqual(pod.seats.map(s => s.agent?.name).filter(Boolean).sort(), [...'abcdef'])
+  assert.deepEqual(pod.seats.map(s => s.owner?.name).filter(Boolean).sort(), [...'abcdef'])   // every owner keeps a desk, resting in the common room or not
 })
 }
 

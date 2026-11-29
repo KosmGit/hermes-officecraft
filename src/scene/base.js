@@ -3,6 +3,7 @@
 import { hslc, hx, mixc, mulc } from './color.js'
 import { CAP, SLAB, TD, TH2, TW2, WH } from './constants.js'
 import { floorProps } from './floorprops.js'
+import { loungeFurniture } from './layout.js'
 import { PAL } from './palette.js'
 import { Px, shadow } from './raster.js'
 import { CLOCK_Z, clockS, onTick } from './clock.js'
@@ -129,6 +130,8 @@ export function buildBase(layout, model) {
   const lamp = (lx, ly) => { const [x, y] = P(lx, ly, 10); lights.push({ x, y, rx: 92, ry: 50, p: night ? (art ? 0.78 : 0.95) : 0.12, c: [1, 0.82, 0.55] }) }
   pods.forEach(p => lamp(p.x0 + p.w / 2, p.y0 + TD / 2))
   lamp(lounge.x0 + 2, 3)
+  // each corner of the common room has its own, smaller pool of light
+  for (const b of (lounge.blocks || []).slice(1)) { const [x, y] = P(b.x + 1.7, b.y + 1.5, 10); lights.push({ x, y, rx: 62, ry: 34, p: night ? (art ? 0.7 : 0.9) : 0.1, c: [1, 0.82, 0.55] }) }
   if (night) {
     for (const p of pods) {
       for (const s of p.seats) {
@@ -299,6 +302,9 @@ export function buildBase(layout, model) {
   })
   pods.forEach(p => rug(p.x0 - 0.45, p.y0 - 1.2, p.w + 0.9, TD + 2.4, p.hue))
   rug(lounge.x0 + 0.3, 1.6, 3.4, 3.6, 30)
+  // the corners that are a living room (a screen, an armchair, a book) have a rug; the others stand on the floor
+  const RUGS = { console: 215, arm: 30, bean: 150 }
+  for (const b of lounge.blocks || []) if (RUGS[b.kind]) rug(b.x + 0.2, b.y + 0.15, 3.0, 2.6, RUGS[b.kind])
   // contact shadows
   // darker under what stands on the floor (desks 0.66, chairs 0.7), and thrown away from the glazing
   pods.forEach(p => {
@@ -306,6 +312,8 @@ export function buildBase(layout, model) {
     p.seats.forEach(s => shadow(px, s.x - (art ? 0.26 : 0.32), s.y - 0.28, 0.66, 0.62, art ? 0.7 : 0.8))
   })
   shadow(px, lounge.x0 + (art ? 0.62 : 0.5), 1.45, 2.8, 0.95, art ? 0.66 : 0.75)
+  for (const f of loungeFurniture(layout)) if (f.kind !== 'sofa') shadow(px, f.x + 0.22, f.y + 0.15, f.w, f.d, 0.66)
+  for (const sp of lounge.spots || []) if (sp.kind !== 'sofa') shadow(px, sp.x - 0.26, sp.y - 0.28, 0.6, 0.56, 0.7)
   if (art) for (const f of floorProps(layout)) (f.kind === 'table' ? shadow(px, f.x - 0.78, f.y - 0.45, 1.8, 1.0, 0.68) : shadow(px, f.x - 0.2, f.y - 0.3, 0.6, 0.6, 0.72))
   return { W, H, d: px.d, L: px.L }
 }

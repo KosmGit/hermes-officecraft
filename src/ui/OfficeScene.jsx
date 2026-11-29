@@ -87,6 +87,7 @@ const baseKeyOf = (layout, model) =>
   JSON.stringify([
     layout.W, layout.H, model.night, model.decor, model.seating,
     layout.pods.map(p => p.seats.map(s => s.agent?.name ?? null)),   // who sits where (the Seating function moves the neighbours, hence the lights and shadows)
+    layout.lounge.seats.map(s => [s.spot ?? null, s.agent.name]),   // and who is away from their desk, and on which place of the common room
     model.agents.map(a => [a.name, a.home, a.state, a.sleepy, a.roleOverride, a.modelRole, a.description, a.skills, a.copiedSkills]),
     model.boards.map(b => [b.slug, b.total, b.counts])
   ])
@@ -355,13 +356,14 @@ export function OfficeScene({ office, profiles, nowMs, night, selected, onSelect
     }).filter(Boolean)
     const modes = z => (z.hasAttribute('data-hall') ? ['full', 'dot'] : ['full', 'short', 'dot'])
     const bas = new Map(boardAnchors(layout).map(b => [b.slug, b]))
-    const [hx0, hy0] = project(layout, layout.lounge.x0 + 2, 5.2, 0)
+    const hallLabel = layout.lounge.label ?? { x: layout.lounge.x0 + 2, y: 5.2, span: 1.6 }   // the middle of the front edge of the common room
+    const [hx0, hy0] = project(layout, hallLabel.x, hallLabel.y, 0)
     const islands = zones.map(z => {
       const hall = z.hasAttribute('data-hall')
       const b = hall ? null : bas.get(z.dataset.board)
       const pod = hall ? null : layout.pods.find(p => p.b.slug === z.dataset.board)
       const sizes = modes(z).map(mode => { z.dataset.isl = mode; return { w: z.offsetWidth, h: z.offsetHeight, mode } })
-      return { key: hall ? 'hall' : z.dataset.board, sizes, a: hall ? [hx0, hy0] : [b?.sx ?? 0, b?.sy ?? 0], span: (hall ? 1.6 : (pod?.w ?? 2) / 2) * TW2 }
+      return { key: hall ? 'hall' : z.dataset.board, sizes, a: hall ? [hx0, hy0] : [b?.sx ?? 0, b?.sy ?? 0], span: (hall ? hallLabel.span : (pod?.w ?? 2) / 2) * TW2 }
     })
     const res = placeLabels({ agents, islands, sprites, frac, S, size: { w: layout.W * S, h: layout.H * S } })
     // apply: islands, then agent labels (a label is positioned from its station's own corner)

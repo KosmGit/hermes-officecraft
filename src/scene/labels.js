@@ -11,6 +11,7 @@
    An island label sits on the FRONT EDGE of its rug and slides only along that edge. */
 import { agentSprite } from './agent.js'
 import { floorProps } from './floorprops.js'
+import { loungeFurniture } from './layout.js'
 import { DESK_Z, SEAT_Z, TD, TH2, TW2, WH, projectAt } from './constants.js'
 
 /** What a label says: the display name and the card's code (nothing else; no state word, no time, no count). */
@@ -73,7 +74,7 @@ export function spriteBoxes(layout, opt) {
     out.push({ name: a.name, state: a.state, x0: ax + x0 - 2, y0: ay + y0 - 2, x1: ax + x1 + 3, y1: ay + y1 + 3 })
   }
   for (const p of layout.pods) for (const s of p.seats) if (s.agent) add(s.agent, s.x, s.y, SEAT_Z, s.row ? 'back' : 'front')
-  for (const s of layout.lounge.seats) (s.kind === 'sofa' ? add(s.agent, s.x, s.y, 6, 'front', 'sofa') : add(s.agent, s.x, s.y, 7, 'back'))
+  for (const s of layout.lounge.seats) (s.kind === 'sofa' ? add(s.agent, s.x, s.y, 6, 'front', 'sofa') : add(s.agent, s.x, s.y, s.z ?? 7, s.facing ?? 'back'))
   return out
 }
 
@@ -91,7 +92,11 @@ function decorHulls(layout) {
     if (p.wx0 != null) H.push([P(p.wx0 + 0.2, 0, 67), P(p.wx0 + p.ww - 0.2, 0, 67), P(p.wx0 + p.ww - 0.2, 0, 29), P(p.wx0 + 0.2, 0, 29)])
   }
   H.push(boxHull(L0 + 0.35, 1.4, 0, 3.1, 1.05, 22), boxHull(L0 + 1.1, 3.0, 0, 1.6, 0.8, 9))
-  for (const s of layout.lounge.seats) if (s.kind === 'arm') H.push(boxHull(s.x - 0.35, s.y - 0.3, 0, 0.7, 0.75, 16))
+  if (layout.lounge.blocks) {
+    for (const f of loungeFurniture(layout)) if (f.kind !== 'sofa') H.push(boxHull(f.x, f.y, 0, f.w, f.d, f.h))
+  } else {
+    for (const s of layout.lounge.seats) if (s.kind === 'arm') H.push(boxHull(s.x - 0.35, s.y - 0.3, 0, 0.7, 0.75, 16))
+  }
   H.push(boxHull(layout.you.x - 0.6, layout.you.y - 0.35, 12, 1.2, 1.4, DESK_Z + 12), boxHull(0.2, layout.Y - 0.95, 0, 0.7, 0.7, 34))
   // the meeting table and the plants of the front of the room
   for (const f of floorProps(layout)) H.push(f.kind === 'table' ? boxHull(f.x - 0.9, f.y - 0.95, 0, 1.8, 1.9, 24) : boxHull(f.x - 0.3, f.y - 0.3, 0, 0.6, 0.6, 32))

@@ -375,7 +375,8 @@ test('a lone folder (2 cards) is seen whole beside a bot that has a cup: the cup
           // every pixel of its body changed (the steam is a light veil: over a white thing it changes nothing)
           const body = cupPx(ref, who, false)
           const kept = [...body].filter(i => same(got.img.d, i, ref.img.d))
-          if (lookOf(who).mug < 2) assert.deepEqual(kept, [], `${tag}: the cup is still drawn (${kept.length} of ${body.size} px)`)
+          // (a white cup lit at night saturates to pure white, like the paper of the pile that replaces it: a pixel that is white in both is no cup left)
+          if (lookOf(who).mug < 2) assert.deepEqual(kept.filter(i => !rgb(ref.img.d, i).every(v => v === 255)), [], `${tag}: the cup is still drawn (${kept.length} of ${body.size} px)`)
           // the sheet is cream on a cream desk: where its lit top has the desk's very colour, taking it away changes nothing
           else assert.ok(kept.length <= body.size / 3, `${tag}: the sheet is still drawn (${kept.length} of ${body.size} px)`)
           // nothing else on the desk moved: what changed is the pile and the cup that went

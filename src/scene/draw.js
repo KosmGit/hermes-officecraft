@@ -163,10 +163,12 @@ export function drawScene(layout, base, model, frame = 0, opts = null) {
     const TY = p.y0
     const r0 = p.seats.filter(s => s.row === 0)
     const r1 = p.seats.filter(s => s.row === 1)
+    // a desk whose bot is in the common room stays: its chair is pushed back, its screen is off, nobody stands on its ring
+    const pull = s => (s.away ? 0.34 : 0)
     for (const s of r0) {
       if (s.agent) halo(px, s.x, s.y, s.agent.state, frame, art)
-      drawChairBack(px, s.x, s.y, -1, art ? p.hue : null)
-      drawChairSeat(px, s.x, s.y)
+      drawChairBack(px, s.x, s.y - pull(s), -1, art ? p.hue : null)
+      drawChairSeat(px, s.x, s.y - pull(s))
       if (s.agent && s.agent.name === selected) ring(s.x, s.y, s.agent.state)
       if (s.agent) spriteAt(s.agent, s.x, s.y, SEAT_Z, 'front')
     }
@@ -180,52 +182,128 @@ export function drawScene(layout, base, model, frame = 0, opts = null) {
       }
     }
     for (const s of r0) {
-      deskProps(px, s.x, TY + 0.12, s.agent, 0, sober, art ? frame : null)
-      const L = s.agent ? lookOf(s.agent.name) : null
+      deskProps(px, s.x, TY + 0.12, s.owner, 0, sober, art ? frame : null)
+      const L = s.owner ? lookOf(s.owner.name) : null
       if (L && L.dual) { drawMonitor(px, s.x - 0.62, TY + 0.5, 0.58, false); drawMonitor(px, s.x + 0.02, TY + 0.5, 0.58, false) } else drawMonitor(px, s.x - 0.36, TY + 0.5, 0.72, false)
     }
     box(px, p.x0 + 0.05, TY + TD / 2 - 0.03, DESK_Z, p.w - 0.1, 0.06, 9, { t: hslc(p.hue, 30, 70), l: hslc(p.hue, 34, 55), r: hslc(p.hue, 34, 44) })
     for (const s of r1) {
-      const L = s.agent ? lookOf(s.agent.name) : null
+      const L = s.owner ? lookOf(s.owner.name) : null
       if (L && L.dual) { drawMonitor(px, s.x - 0.6, TY + TD / 2 + 0.1, 0.58, true, s.agent, frame, night); drawMonitor(px, s.x + 0.02, TY + TD / 2 + 0.1, 0.58, true, s.agent, frame, night) } else drawMonitor(px, s.x - 0.36, TY + TD / 2 + 0.1, 0.72, true, s.agent, frame, night)
-      if (art) drawPile(px, s.x, TY, 1, pileOf(s.agent))   // the pile of folders, between its screens and its keyboard (front row only)
-      deskProps(px, s.x, TY + TD - 0.36, s.agent, 1, sober, art ? frame : null, art && cupOff(pileOf(s.agent)))   // no cup beside the pile
+      if (art) drawPile(px, s.x, TY, 1, pileOf(s.owner))   // the pile of folders, between its screens and its keyboard (front row only)
+      deskProps(px, s.x, TY + TD - 0.36, s.owner, 1, sober, art ? frame : null, art && cupOff(pileOf(s.owner)))   // no cup beside the pile
     }
 
     for (const s of r1) {
       if (s.agent) halo(px, s.x, s.y, s.agent.state, frame, art)
-      drawChairSeat(px, s.x, s.y)
+      drawChairSeat(px, s.x, s.y + pull(s))
       if (s.agent && s.agent.name === selected) ring(s.x, s.y, s.agent.state)
       const hung = art && s.agent?.state === 'new'   // the jacket hangs on the chair's back, not behind it
       if (s.agent && !hung) spriteAt(s.agent, s.x, s.y, SEAT_Z, 'back')
-      drawChairBack(px, s.x, s.y, 1, art ? p.hue : null)
+      drawChairBack(px, s.x, s.y + pull(s), 1, art ? p.hue : null)
       if (hung) spriteAt(s.agent, s.x, s.y + 0.3, SEAT_Z + 3, 'back')
     }
     if (has('owl') && decor.owlBoard === p.b.slug) nightLight(px, p.x0 + p.w - 0.2, TY + TD - 0.25, night)
     if (incidents.includes(p.b.slug)) beacon(px, p.x0 + p.w / 2, TY + TD / 2, frame)
-    if (!sober) for (const s of p.seats) if (s.agent && (decor.recruits || []).includes(s.agent.name)) movingBox(px, s.x + 0.62, s.y + (s.row ? 0.15 : -0.1))
+    if (!sober) for (const s of p.seats) if (s.owner && (decor.recruits || []).includes(s.owner.name)) movingBox(px, s.x + 0.62, s.y + (s.row ? 0.15 : -0.1))
   })
+  // the common room's other corners (src/scene/lounge.js): each block's furniture and its places, in painter's order (the blocks from the back to the front)
+  function drawBlocks() {
+    const seatBy = new Map(lounge.seats.map(s => [s.spot, s]))
+    const spotBy = new Map(lounge.spots.map(s => [s.id, s]))
+    const wood = { t: PAL.woodT, l: PAL.wood, r: PAL.woodD, hi: mulc(PAL.woodT, 1.15) }
+    const cush = { t: PAL.sofaT, l: PAL.sofa, r: PAL.sofaD }
+    // one place: its seat, the bot's ring and the bot
+    const place = id => {
+      const sp = spotBy.get(id)
+      const s = seatBy.get(id)
+      const a = s ? s.agent : null
+      if (a) halo(px, sp.x, sp.y, a.state, frame, art)
+      const rimmed = sp.kind === 'arm' || sp.kind === 'console'   // an armchair has a back behind the bot
+      if (rimmed) box(px, sp.x - 0.35, sp.y - 0.3, 0, 0.7, 0.6, 7, cush)
+      else if (sp.kind === 'bean') box(px, sp.x - 0.38, sp.y - 0.3, 0, 0.76, 0.6, 5, shadeFor(hslc(hash(sp.id) % 360, 42, 52)))
+      else { box(px, sp.x - 0.04, sp.y - 0.04, 0, 0.08, 0.08, sp.z - 2, shadeFor(PAL.chairBase)); box(px, sp.x - 0.2, sp.y - 0.2, sp.z - 2, 0.4, 0.4, 2, { t: PAL.cushion, l: mulc(PAL.cushion, 0.84), r: mulc(PAL.cushion, 0.7) }) }
+      const hung = rimmed && art && a?.state === 'new'
+      if (a) {
+        if (a.name === selected) ring(sp.x, sp.y, a.state)
+        if (!hung) spriteAt(a, sp.x, sp.y, sp.z, sp.facing, undefined, washHall(a))
+      }
+      if (rimmed) box(px, sp.x - 0.35, sp.y + 0.25, 0, 0.7, 0.18, 15, cush)
+      if (hung) spriteAt(a, sp.x, sp.y + 0.3, 9, 'back', undefined, washHall(a))
+    }
+    const prop = (b, name) => {
+      const X0 = b.x
+      const Y0 = b.y
+      switch (name) {
+        case 'tv':
+          box(px, X0 + 0.75, Y0 + 0.2, 0, 1.9, 0.45, 8, wood)
+          box(px, X0 + 0.85, Y0 + 0.3, 8, 1.7, 0.1, 13, { t: PAL.bezel, l: hx('#35609a'), r: PAL.bezel })
+          break
+        case 'table':
+          box(px, X0 + 1.6, Y0 + 1.4, 0, 0.2, 0.2, 12, shadeFor(PAL.leg))
+          box(px, X0 + 0.95, Y0 + 1.1, 12, 1.5, 0.8, 2, wood)
+          box(px, X0 + 1.2, Y0 + 1.25, 14, 0.14, 0.14, 3, shadeFor(hx('#f2efe9')))
+          box(px, X0 + 1.85, Y0 + 1.45, 14, 0.14, 0.14, 3, shadeFor(hx('#e76f51')))
+          break
+        case 'shelf':
+          box(px, X0 + 0.5, Y0 + 0.25, 0, 2.4, 0.4, 28, { t: PAL.woodT, l: PAL.wood, r: PAL.woodD })
+          for (let k = 0; k < 3; k++) {
+            for (let j = 0; j < 11; j++) {
+              const [bx, by] = P(X0 + 0.58 + j * 0.2, Y0 + 0.65, 4 + k * 8)
+              const c = hslc(hash('lb' + k + j) % 360, 45, 52)
+              for (let t = 0; t < 6; t++) { px.put(Math.round(bx), Math.round(by) - t, c); px.put(Math.round(bx) + 1, Math.round(by) - t + 1, mulc(c, 0.8)) }
+            }
+          }
+          break
+        case 'low':
+          box(px, X0 + 1.1, Y0 + 0.45, 0, 1.2, 0.55, 6, wood)
+          box(px, X0 + 1.4, Y0 + 0.6, 6, 0.14, 0.14, 3, shadeFor(hx('#f2efe9')))
+          break
+        case 'fb':
+          box(px, X0 + 0.85, Y0 + 1.1, 0, 1.7, 0.8, 12, { t: hx('#3f8a52'), l: PAL.wood, r: PAL.woodD, hi: hx('#9bd3a6') })
+          px.line(P(X0 + 1.7, Y0 + 1.1, 12), P(X0 + 1.7, Y0 + 1.9, 12), E(hx('#e8efe9')))
+          break
+        case 'bar':
+          box(px, X0 + 0.6, Y0 + 0.3, 0, 2.4, 0.55, 15, { t: PAL.counterT, l: PAL.cab, r: PAL.cabD, hi: hx('#ffffff') })
+          box(px, X0 + 0.8, Y0 + 0.38, 15, 0.35, 0.3, 9, { t: hx('#3a3f48'), l: hx('#2b2f36'), r: hx('#22252b') })
+          box(px, X0 + 1.5, Y0 + 0.5, 15, 0.14, 0.14, 3, shadeFor(hx('#f2efe9')))
+          if (art) steam(px, X0 + 1.57, Y0 + 0.57, 18, frame)
+          break
+        default: break
+      }
+    }
+    const ORDER = { console: ['tv', 0, 1, 2], table: [0, 1, 'table', 2, 3], bean: ['shelf', 0, 1, 2], arm: ['low', 0, 1, 2], foosball: [0, 'fb', 1], coffee: ['bar', 0, 1] }
+    for (const b of [...lounge.blocks].sort((p, q) => p.y - q.y || p.x - q.x)) {
+      for (const step of ORDER[b.kind] || []) (typeof step === 'number' ? place(b.spots[step]) : prop(b, step))
+    }
+  }
   // lounge: sofa (faces +y), coffee table, armchairs (face -y)
   box(px, L0 + 0.5, 1.4, 0, 2.8, 0.3, 21, { t: PAL.sofaT, l: PAL.sofa, r: PAL.sofaD })
   box(px, L0 + 0.5, 1.75, 0, 2.8, 0.7, 7, { t: PAL.sofaT, l: PAL.sofa, r: PAL.sofaD })
   box(px, L0 + 0.35, 1.45, 0, 0.18, 1.0, 11, { t: PAL.sofaT, l: PAL.sofa, r: PAL.sofaD })
   box(px, L0 + 3.27, 1.45, 0, 0.18, 1.0, 11, { t: PAL.sofaT, l: PAL.sofa, r: PAL.sofaD })
-  for (const s of lounge.seats) halo(px, s.x, s.y + (s.kind === 'sofa' ? 0.35 : 0), s.agent.state, frame, art)
-  for (const s of lounge.seats.filter(s => s.kind === 'sofa')) {
-    if (s.agent.name === selected) ring(s.x, s.y, s.agent.state)
-    spriteAt(s.agent, s.x, s.y, 6, 'front', 'sofa', Boolean(dim?.hall))
+  // the project filter washes the bots of the common room that are not of that project (their furniture is the room's: it stays)
+  const washHall = a => Boolean(dim?.hall) && (dim.project == null || a.home !== dim.project)
+  const sofaSeats = lounge.seats.filter(s => s.kind === 'sofa')
+  for (const s of lounge.blocks ? sofaSeats : lounge.seats) halo(px, s.x, s.y + (s.kind === 'sofa' ? 0.35 : 0), s.agent.state, frame, art)
+  for (const s of sofaSeats) {
+    if (!lounge.blocks && s.agent.name === selected) ring(s.x, s.y, s.agent.state)
+    spriteAt(s.agent, s.x, s.y, 6, 'front', 'sofa', washHall(s.agent))
   }
   box(px, L0 + 0.5, 2.38, 0, 2.8, 0.07, 5, { t: PAL.sofaT, l: PAL.sofaD, r: PAL.sofaD })
+  // the selection square of a bot on the sofa: on the floor in front of its place (the bots and the sofa hide it where it sits)
+  if (lounge.blocks) for (const s of sofaSeats) if (s.agent.name === selected) ring(s.x, s.y + 0.6, s.agent.state)
   if (!lounge.seats.length) box(px, L0 + 1.3, 1.6, 7, 0.4, 0.25, 6, shadeFor(PAL.cushion))
   box(px, L0 + 1.1, 3.0, 0, 1.6, 0.8, 6, { t: PAL.woodT, l: PAL.wood, r: PAL.woodD, hi: mulc(PAL.woodT, 1.15) })
   box(px, L0 + 1.4, 3.2, 6, 0.3, 0.22, 2, shadeFor(hx('#d9644c')))
-  for (const s of lounge.seats.filter(s => s.kind === 'arm')) {
+  if (lounge.blocks) drawBlocks()
+  else for (const s of lounge.seats.filter(s => s.kind === 'arm')) {
     box(px, s.x - 0.35, s.y - 0.3, 0, 0.7, 0.6, 7, { t: PAL.sofaT, l: PAL.sofa, r: PAL.sofaD })
     if (s.agent.name === selected) ring(s.x, s.y, s.agent.state)
     const hung = art && s.agent.state === 'new'
-    if (!hung) spriteAt(s.agent, s.x, s.y, 7, 'back', undefined, Boolean(dim?.hall))
+    if (!hung) spriteAt(s.agent, s.x, s.y, 7, 'back', undefined, washHall(s.agent))
     box(px, s.x - 0.35, s.y + 0.25, 0, 0.7, 0.18, 15, { t: PAL.sofaT, l: PAL.sofa, r: PAL.sofaD })
-    if (hung) spriteAt(s.agent, s.x, s.y + 0.3, 9, 'back', undefined, Boolean(dim?.hall))
+    if (hung) spriteAt(s.agent, s.x, s.y + 0.3, 9, 'back', undefined, washHall(s.agent))
   }
   // front corners: the plant grows with the current streak of runs without a crash (sober: a plain plant)
   if (sober) plant(px, 0.55, Y - 0.6, true)
@@ -240,7 +318,7 @@ export function drawScene(layout, base, model, frame = 0, opts = null) {
   if (has('fire')) extinguisher(px, L0 + 4.5, 0.22)
   if (!sober) {
     const mood = decor.mascotMood === 'hidden' ? 'hide' : decor.mascotMood
-    if (mood) mascot(px, L0 + 3.05, 4.15, mood, frame)
+    if (mood) mascot(px, L0 + 3.05, lounge.blocks ? 3.6 : 4.15, mood, frame)
     if (decor.season === 'halloween') pumpkin(px, L0 + 3.9, 1.3)
     if (decor.season === 'xmas') xmasTree(px, L0 + 3.85, 1.25, frame)
   }

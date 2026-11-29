@@ -186,9 +186,9 @@ test('the decor map: an area outside the art is not decor and does not crash; th
 
 /* ---------- the project filter washes the scene ---------- */
 
-test('dimOf: with a project chosen, the other islands and the common room are washed; no filter or an unknown project: nothing', () => {
+test('dimOf: with a project chosen, the other islands and the bots of other projects in the common room are washed; no filter or an unknown project: nothing', () => {
   const layout = layoutScene(toSceneModel(SETUPS['boards-3x5'](), { nowMs: NOW, decor: DECOR_OFF }))
-  assert.deepEqual(dimOf('beta', layout), { boards: ['alpha', 'gamma'], hall: true })
+  assert.deepEqual(dimOf('beta', layout), { boards: ['alpha', 'gamma'], hall: true, project: 'beta' })
   assert.equal(dimOf(null, layout), null)
   assert.equal(dimOf('', layout), null)
   assert.equal(dimOf('nope', layout), null, 'a project the scene does not know washes nothing (the lists still filter)')

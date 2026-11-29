@@ -134,7 +134,7 @@ test('marker: false swaps the state crystal over a working head for a bubble of 
 
 test('the front of the room is furnished when it is empty, and only then; never on a seat', () => {
   const small = layoutScene(toSceneModel(office(['idle', 'idle'], 1), { nowMs: 1e12 }))
-  const big = layoutScene(toSceneModel(office(Array(12).fill('idle'), 3), { nowMs: 1e12 }))
+  const big = layoutScene(toSceneModel(office(['idle', 'idle', 'idle'], 8), { nowMs: 1e12 }))   // two rows of islands and a small team: the common room leaves the front of the room empty
   for (const layout of [small, big]) {
     for (const f of floorProps(layout)) {
       assert.ok(f.x - f.r >= 0 && f.x + f.r <= layout.X && f.y - f.r >= 0 && f.y + f.r <= layout.Y, 'inside the room')

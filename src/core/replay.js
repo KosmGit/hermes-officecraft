@@ -219,15 +219,24 @@ export function liveAt(replay, atMs) {
  * buildOffice as the present. At work = a run is open for the profile and not silent; waiting = a card of theirs is blocked; silent = an
  * open run with no sign for 5 min; every other state the facts cannot tell (« active » = a human session, never dated) is « idle ».
  * An agent deleted since is not a desk any more: it stays in the journal, not in the scene.
+ *
+ * The desks are the present's: a bot keeps the island of its board of now (`homes`: name -> slug of the live office) unless the window itself says
+ * where it worked (a card of its own at T), so that the room of the past has the shape of the room of the present. Where it SITS is the
+ * state at T (the scene's presence rule: at work, silent or waiting at its desk; otherwise in the common room). A board that did not
+ * exist yet at T has no island: its bots are in the common room.
  */
-export function officeAt(desks, replay, atMs) {
+export function officeAt(desks, replay, atMs, homes = null) {
   const { live, working } = liveAt(replay, atMs)
   const at = (Array.isArray(desks) ? desks : []).map(d => ({
     ...d,
     state: working.has(d.name) ? 'working' : d.state === 'new' || d.state === 'unknown' ? d.state : 'idle',
     lastActivityMs: null   // « last seen N min ago » is about now, not about T
   }))
-  return buildOffice(at, live, atMs)
+  const office = buildOffice(at, live, atMs)
+  if (!homes) return office
+  const known = new Set(office.boards.map(b => b.slug))
+  const agents = office.agents.map(a => (!a.home && homes.get(a.name) && known.has(homes.get(a.name)) ? { ...a, home: homes.get(a.name) } : a))
+  return { ...office, agents, hall: agents.filter(a => !a.home) }
 }
 
 /* ---------- the clock ---------- */
