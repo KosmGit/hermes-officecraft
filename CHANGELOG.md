@@ -3,6 +3,17 @@
 All notable changes to Officecraft are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and the project uses [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+
+- A resting agent keeps only the white "zz" drawn beside its head: its label in the scene no longer carries a second,
+  grey sign (the list, the Team list, the legend and the sheet still do).
+- Agent sheet: every card it lists, and the Model field, show one plain model name, the one assigned to that card
+  (the model the card sets, else the agent's default; "—" when unknown). No more "imposed by" mark or default line.
+- Campaign chain templates list the cards they will write, each with its own bot menu (the roster in order for
+  Phases and Simple chain), and a "Same bot for all" button.
+
 ## [0.2.0] - 2026-11-25
 
 ### Added
