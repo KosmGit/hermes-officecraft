@@ -98,6 +98,8 @@ States are read, never declared. The strongest one wins:
 | **Recent session** | No card, but a chat session touched in the last 10 minutes. |
 | **Idle** | Nothing in progress. |
 
+The desks do not move. An agent that works, has a session open, waits for you or has gone silent sits at its desk, on the island of its project; an agent that rests, is queued, has never run or has no project sits in the common room, and its desk stays empty until it is back. The replay follows the same rule.
+
 ## Install
 
 Requires Hermes Agent **0.23.0 or later**.

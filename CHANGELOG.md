@@ -7,6 +7,9 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- Scene and replay: an agent that does not work (resting, queued, never run, unknown, or without a project) now sits in a common
+  room made of corners (sofa, screen, table, armchairs, foosball, bean bags, coffee) instead of at its desk; its desk, on the island of
+  its project, stays reserved and dark. Islands never move with who works. The replay uses the same rule and the same desks as the live view.
 - A resting agent keeps only the white "zz" drawn beside its head: its label in the scene no longer carries a second,
   grey sign (the list, the Team list, the legend and the sheet still do).
 - Agent sheet: every card it lists, and the Model field, show one plain model name, the one assigned to that card
