@@ -11,7 +11,7 @@
    always with the same geometry. The planner's memory (`state.prev`) must outlive it: a walk in flight goes on, a bot that sits stays seated.
    When the geometry really changes (a bot added or removed, a place gone) what is still valid is kept by name; a walk in flight is over
    (its way may cross something new: the bot is on its goal), and a bot whose place no longer exists is on its own place of the room. */
-import { gridOf, obstacles, wanderStep, withMotion } from './wander.js'
+import { BLOCK_MS, gridOf, obstacles, wanderStep, withMotion } from './wander.js'
 
 /** A string that is the same for two layouts with the same walls, furniture and places, and differs as soon as one of them moves. */
 export function geometrySig(layout, season = null) {
@@ -37,10 +37,24 @@ export function carryOver(prev, layout) {
   return { ...prev, bots }
 }
 
+/** The room is asked again at least this often (ms); a page that was asleep longer (a throttled tab, a frozen machine) works the room out again. */
+export const RESYNC_MS = 30_000
+
+/**
+ * The room as it stands at `nowMs`, worked out from the start of its time block: every bot is on its own place at the start of a block (a bot goes
+ * for a visit and is back before the block is over), so this is the room that every page shows at that instant, whenever it was opened.
+ */
+export function syncedPrev(agents, layout, nowMs, night = false) {
+  const origin = Math.floor(nowMs / BLOCK_MS) * BLOCK_MS
+  return wanderStep(agents, layout, origin, null, { night: Boolean(night), canonical: true }).prev
+}
+
 export function roomStep(state, { agents, layout, nowMs, night = false }) {
   const sig = geometrySig(layout)
   let prev = state?.prev || null
+  if (prev && (nowMs - prev.tick > RESYNC_MS || prev.tick > nowMs)) prev = null
   if (prev && state.sig !== sig) prev = carryOver(prev, layout)
+  if (!prev) prev = syncedPrev(agents, layout, nowMs, night)
   const res = wanderStep(agents, layout, nowMs, prev, { night: Boolean(night) })
   return { state: { prev: res.prev, sig }, res, eff: withMotion(layout, res), key: res.key, names: res.walkers.map(w => w.name).sort().join('|') }
 }

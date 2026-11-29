@@ -6,14 +6,19 @@
 
    THE WALK. Two things make a bot walk, both only when the page is live:
      - its presence changes (a card starts: common room -> desk; the card ends: desk -> common room): it walks from one to the other;
-     - it is in the common room and a time block draws its turn (every 30 s to 3 min): it goes to another free place, stays, starts again.
-   The way is a shortest path on a grid of free tiles (half a tile a cell): never through a desk, a wall, a piece of furniture or another bot.
+     - it is in the common room and a time block (BLOCK_MS) draws its visit: it leaves its own place for a free one, stays 15 to 35 s, and walks back;
+       at the end of every block each bot of the room is on its own place.
+   The way is a shortest path on a grid of free tiles (half a tile a cell): never through a desk, a wall, a piece of furniture; it goes round the bots.
    Nothing walks in a replay, under reduced motion or in sober mode: every bot is on its own place of the room (lounge.js), as drawn.
+
+   THE SAME ROOM IN EVERY PAGE. The planner steps on the ticks (a multiple of TICK_MS) and never between them: asked every 83 ms or every 5 s it says the same thing
+   at the same instant; only the length run along a walk comes from the real time. Because every block starts with everybody on their own place, the room at any
+   instant can be worked out from the start of its block (src/scene/room.js syncedPrev): a page opened late, or back from hiding, shows what the others show.
 
    wanderStep(agents, layout, nowMs, prev, opt) -> { bots, walkers, prev, key }
      agents   the scene's agents (name, state)               layout  layoutScene(model)
      prev     what the last call returned (`.prev`), or null: a bot appears on its place, it does not walk to it
-     opt      { night, still, season }   still: nobody moves (replay, reduced motion, sober mode)
+     opt      { night, still, season, canonical }   still: nobody moves (replay, reduced motion, sober mode); canonical: the start of a block, nobody has left yet
      bots     Map name -> where the bot is: { name, at: 'lounge' | 'desk', spot, x, y, z, facing, seat, pose, sleeping, walking, step }
      walkers  the bots that walk now (the subset of `bots` with walking = true), in name order
      key      a string that changes when a bot starts or ends a walk or changes place or activity (the page re-places its labels then)
@@ -29,8 +34,15 @@ export const CELL = 0.5
 export const BLOCK_MS = 105_000
 /** What a bot does on its place is drawn again every slot (ms), so that nobody plays the same game all day. */
 export const EPOCH_MS = 1_200_000
-const TURN_FROM = 15_000
-const TURN_SPAN = 75_000
+/** The planner steps on the ticks only (ms): what it says at an instant does not depend on how often it was asked. */
+export const TICK_MS = 1000
+/* A visit: out of its place 8 to 38 s into a block (never after 45 s), 15 to 35 s away, on its way back by 75 s (85 s at the very latest): at the end of each block every bot is on its own place. */
+const OUT_FROM = 8_000
+const OUT_SPAN = 30_000
+const OUT_LATEST = 45_000
+const STAY_MIN = 15_000
+const STAY_SPAN = 20_000
+const BACK_LATEST = 75_000
 /** Walking speed (tiles a second) and the longest a walk may last (s): a long way is walked faster. */
 export const SPEED = 2.4
 const WALK_MAX_S = 6.5
@@ -129,6 +141,17 @@ const cellY = (g, c) => (Math.floor(c / g.nx) + 0.5) * CELL
 
 /** The free cell nearest to a point (the cell of a bot's place is inside its furniture: it steps out of it), -1 if none within 2.5 tiles. */
 export function accessOf(g, x, y, hard = null) {
+  if (!hard) {   // the same few points are asked again at every step: answered once a grid
+    const key = `${x}|${y}`
+    const memo = g.accessAt || (g.accessAt = new Map())
+    let c = memo.get(key)
+    if (c === undefined) { c = accessNear(g, x, y, null); memo.set(key, c) }
+    return c
+  }
+  return accessNear(g, x, y, hard)
+}
+
+function accessNear(g, x, y, hard) {
   const ci = Math.floor(x / CELL)
   const cj = Math.floor(y / CELL)
   let best = -1
@@ -179,7 +202,7 @@ function pop(h) {
 
 /**
  * The shortest way from a cell to another over free cells, 8 directions, never cutting a corner: a list of cells, or null.
- * `dyn`: { hard: Set(cell) } cells nobody may use now (another bot's place, another walker's way), `soft: Set(cell)` cells that cost more (beside a bot).
+ * `dyn`: { hard: Set(cell) } cells nobody may use now (another bot's place, another walker's way), `soft`: cells that cost more (beside a bot): a Set (2 more) or a Map cell -> what it costs more.
  */
 export function findPath(g, from, to, dyn = null) {
   if (from < 0 || to < 0 || g.blocked[from] || g.blocked[to]) return null
@@ -187,13 +210,18 @@ export function findPath(g, from, to, dyn = null) {
   const soft = dyn?.soft
   if (hard && (hard.has(to) || hard.has(from))) return null
   const N = g.nx * g.ny
-  const cost = new Float32Array(N).fill(Infinity)
-  const back = new Int32Array(N).fill(-1)
+  // the work arrays are the grid's, used again by every search (a stamp tells which cells this search has reached): a search allocates nothing
+  const sc = g.scratch || (g.scratch = { cost: new Float32Array(N), back: new Int32Array(N), seen: new Int32Array(N), stamp: 0 })
+  const { cost, back, seen } = sc
+  const stamp = ++sc.stamp
+  const at = c => (seen[c] === stamp ? cost[c] : Infinity)
   const tx = to % g.nx
   const ty = Math.floor(to / g.nx)
   const hf = c => { const dx = Math.abs((c % g.nx) - tx); const dy = Math.abs(Math.floor(c / g.nx) - ty); return Math.max(dx, dy) + 0.4142 * Math.min(dx, dy) }
   const open = []
+  seen[from] = stamp
   cost[from] = 0
+  back[from] = -1
   push(open, hf(from), from)
   const free = (i, j) => i >= 0 && j >= 0 && i < g.nx && j < g.ny && !g.blocked[j * g.nx + i] && !(hard && hard.has(j * g.nx + i))
   while (open.length) {
@@ -209,20 +237,26 @@ export function findPath(g, from, to, dyn = null) {
         if (!free(i, j)) continue
         if (di && dj && !(free(ci + di, cj) && free(ci, cj + dj))) continue
         const n = j * g.nx + i
-        const k = cost[c] + (di && dj ? 1.4142 : 1) + (soft && soft.has(n) ? 2 : 0)
-        if (k < cost[n] - 1e-9) { cost[n] = k; back[n] = c; push(open, k + hf(n), n) }
+        const k = cost[c] + (di && dj ? 1.4142 : 1) + (soft ? (soft.get ? soft.get(n) || 0 : soft.has(n) ? 2 : 0) : 0)
+        if (k < at(n) - 1e-9) { seen[n] = stamp; cost[n] = k; back[n] = c; push(open, k + hf(n), n) }
       }
     }
   }
-  if (back[to] < 0 && from !== to) return null
+  if (seen[to] !== stamp && from !== to) return null
   const out = [to]
   for (let c = to; c !== from; c = back[c]) out.push(back[c])
   return out.reverse()
 }
 
 /** True when the straight line between two points crosses only free cells (sampled every 0.1 tile). */
-function sees(g, hard, x0, y0, x1, y1) {
+function sees(g, hard, x0, y0, x1, y1, keep = null) {
   const len = Math.hypot(x1 - x0, y1 - y0)
+  if (keep) {   // a shortcut keeps CLEAR from every bot at rest: the cell of a bot is only the cell nearest to it, the bot itself may stand at its edge
+    for (const o of keep) {
+      const t = len ? Math.min(1, Math.max(0, ((o[0] - x0) * (x1 - x0) + (o[1] - y0) * (y1 - y0)) / (len * len))) : 0
+      if (Math.hypot(x0 + (x1 - x0) * t - o[0], y0 + (y1 - y0) * t - o[1]) < CLEAR) return false
+    }
+  }
   const n = Math.max(1, Math.ceil(len / 0.1))
   const nx = len ? (y1 - y0) / len : 0   // the line's normal: a bot is not a point, the line keeps 0.2 tile clear on each side
   const ny = len ? (x0 - x1) / len : 0
@@ -251,7 +285,7 @@ export function routeOf(g, a, b, dyn = null) {
   let i = 0
   while (i < pts.length - 1) {
     let j = pts.length - 1
-    while (j > i + 1 && !sees(g, dyn?.hard, pts[i][0], pts[i][1], pts[j][0], pts[j][1])) j--
+    while (j > i + 1 && !sees(g, dyn?.hard, pts[i][0], pts[i][1], pts[j][0], pts[j][1], dyn?.keep)) j--
     keep.push(pts[j])
     i = j
   }
@@ -295,32 +329,85 @@ function cellsOf(g, pts) {
 /* ---------- the step ---------- */
 
 const spotPoint = sp => ({ x: sp.x, y: sp.y, z: sp.z, facing: sp.facing, seat: sp.seat })
+const byName = (p, q) => (p.name < q.name ? -1 : p.name > q.name ? 1 : 0)
+const at = (w, nowMs) => alongRoute(w, Math.min(w.len, (Math.max(0, nowMs - w.start) / 1000) * w.speed))
+const over = (w, nowMs) => nowMs - w.start >= (w.len / w.speed) * 1000
+const AROUND = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]]
 
-/**
- * One step of the room. `prev` null (first image, or a page that just showed a replay): everybody on their place, nobody walks.
- * Nothing is mutated: `prev` of the answer goes back in the next call.
- */
-export function wanderStep(agents, layout, nowMs, prev, opt = {}) {
-  const night = !!opt.night
-  const lounge = layout.lounge
-  const spots = lounge.spots || []
-  const bots = new Map()
-  const next = new Map()
-  const walkers = []
-  if (!lounge.blocks || !spots.length) return { bots, walkers, prev: { bots: next }, key: '' }
-  const g = gridOf(layout, opt.season || null)
-  const spotBy = new Map(spots.map(s => [s.id, s]))
-  const homeOf = new Map(lounge.seats.map(s => [s.agent.name, s.spot]))
-  const deskOf = new Map()   // name -> { x, y, row, at: whether it sits there }
+/** What a step reads from the layout and the team. */
+function contextOf(agents, layout, season) {
+  const spots = layout.lounge.spots || []
+  const deskOf = new Map()   // name -> { x, y, row, here: whether it sits there }
   for (const p of layout.pods) for (const s of p.seats) if (s.owner) deskOf.set(s.owner.name, { x: s.x, y: s.y, row: s.row, here: Boolean(s.agent) })
-  const still = Boolean(opt.still) || !prev
-  const before = prev?.bots || new Map()
-  const list = [...agents].sort((p, q) => (p.name < q.name ? -1 : p.name > q.name ? 1 : 0))
+  return {
+    spots,
+    g: gridOf(layout, season),
+    spotBy: new Map(spots.map(s => [s.id, s])),
+    homeOf: new Map(layout.lounge.seats.map(s => [s.agent.name, s.spot])),   // the place of each bot that is in the room by the rule of presence
+    deskOf,
+    list: [...agents].sort(byName)
+  }
+}
+
+/** Everybody on their own place, nobody walks. `canonical`: the start of a time block, where every bot is about to take its turn of the block. */
+function placeAll(ctx, nowMs, night, { still = false, canonical = false } = {}) {
+  const { spotBy, homeOf, deskOf, list } = ctx
   const j = Math.floor(nowMs / BLOCK_MS)
   const ep = Math.floor(nowMs / EPOCH_MS)
+  const out = new Map()
+  for (const a of list) {
+    const home = homeOf.get(a.name)
+    if (home) out.set(a.name, { at: 'lounge', spot: home, block: canonical ? j - 1 : j, act: restPose(a, spotBy.get(home), night, still ? 0 : ep), nightOf: night, ep })
+    else if (deskOf.get(a.name)?.here) out.set(a.name, { at: 'desk', spot: null, block: j })
+  }
+  return out
+}
 
-  // the places taken (a bot on it, or on its way to it) and the cells that are not free now
+/**
+ * True when no bot has anything to do at this step: the step would give the same memory back. Most steps are like that (a bot sits, another is on its way);
+ * a step that is not is worked out in full. Every condition below is one the step itself tests: when in doubt, it answers false.
+ */
+function quiet(ctx, before, nowMs, night, j, ep) {
+  const { spotBy, homeOf, deskOf, list } = ctx
+  for (const a of list) {
+    const home = homeOf.get(a.name)
+    const desk = deskOf.get(a.name)
+    if (!home && !(desk && desk.here)) continue
+    const b = before.get(a.name)
+    if (!b) return false
+    if (b.walk) {
+      if (over(b.walk, nowMs) || b.walk.kind === 'seat' || (b.walk.to === 'desk') !== !home) return false   // arrives; or a visitor may have to make way for it; or it changed its mind
+      continue
+    }
+    if (!home) { if (b.at !== 'desk') return false; continue }
+    if (b.at !== 'lounge' || !b.spot || !spotBy.has(b.spot) || b.nightOf !== night || b.ep !== ep) return false
+    if (b.spot !== home) {
+      if (!b.away || nowMs >= b.until) return false   // back from its visit; or put out of its place and waiting for it
+      continue
+    }
+    if (!LIVELY.has(a.state)) { if (b.act) return false; continue }
+    if (j > b.block) {
+      if (nowMs > j * BLOCK_MS + OUT_LATEST) return false   // too late for this block
+      if (nowMs >= j * BLOCK_MS + OUT_FROM + (hash(`${a.name}|turn|${j}`) % OUT_SPAN) && nowMs >= (b.retry || 0)) return false   // its turn
+    }
+  }
+  return true
+}
+
+/**
+ * One step of the planner at the instant `nowMs`, which is always a multiple of TICK_MS: what each bot is doing after it. Nothing is mutated.
+ * The page asks for the room at any instant; the steps are taken on the ticks only, so the room does not depend on how often it was looked at.
+ */
+function advance(ctx, before, nowMs, night) {
+  const { g, spots, spotBy, homeOf, deskOf, list } = ctx
+  const j = Math.floor(nowMs / BLOCK_MS)
+  const ep = Math.floor(nowMs / EPOCH_MS)
+  if (quiet(ctx, before, nowMs, night, j, ep)) return before
+  const next = new Map()
+
+  // the places taken (a bot on it, or on its way to it), the homes of those who are away (nobody takes them) and the cells that are not free now
   const occ = new Map()   // spotId -> name
+  const held = new Set()   // the home of a bot that went for a visit
   const hardBy = new Map()   // cell -> Set(names that hold it): a bot's own cell never stops it
   const soft = new Set()
   const reserved = new Map()   // name -> Set(cells of its walk)
@@ -330,71 +417,85 @@ export function wanderStep(agents, layout, nowMs, prev, opt = {}) {
     if (c < 0) return
     if (!hardBy.has(c)) hardBy.set(c, new Set())
     hardBy.get(c).add(name)
-    for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]]) soft.add(c + dj * g.nx + di)
+    for (const [di, dj] of AROUND) soft.add(c + dj * g.nx + di)
   }
-  if (!still) {
-    for (const a of list) {
-      const b = before.get(a.name)
-      if (!b) continue
-      if (b.walk) { claim(a.name, b.walk.to !== 'desk' ? b.walk.to : null); reserved.set(a.name, b.walk.cells) } else if (b.at === 'lounge' && b.spot) { claim(a.name, b.spot); const sp = spotBy.get(b.spot); if (sp) block(a.name, sp.x, sp.y) }
-    }
+  for (const a of list) {   // the bots at rest first, then those under way: a place that somebody walks to is theirs, even where a visitor still sits
+    const b = before.get(a.name)
+    if (!b || b.walk || b.at !== 'lounge' || !b.spot) continue
+    claim(a.name, b.spot)
+    const sp = spotBy.get(b.spot)
+    if (sp) block(a.name, sp.x, sp.y)
+    if (b.away) held.add(homeOf.get(a.name))
   }
-  // wide: a bot at rest also keeps the cells around its own clear (a walker does not brush past it); tried first, the narrow one when no way is left
-  const dynFor = (name, wide = false) => {
-    const h = new Set()
-    for (const [c, who] of hardBy) {
-      if (wide === null || who.size <= (who.has(name) ? 1 : 0)) continue
-      h.add(c)
-      if (wide) for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]]) h.add(c + dj * g.nx + di)
-    }
-    for (const [n, cells] of reserved) {
-      if (n === name) continue
-      for (const c of cells) {
+  for (const a of list) {
+    const b = before.get(a.name)
+    if (!b?.walk) continue
+    claim(a.name, b.walk.to !== 'desk' ? b.walk.to : null)
+    reserved.set(a.name, b.walk.cells)
+    if (b.walk.kind === 'out') held.add(homeOf.get(a.name))
+  }
+  // the bots a way keeps clear of: those at rest, where they sit, and the walkers, where they are going to sit
+  const resting = []   // { name, x, y }
+  for (const [n, b] of before) {
+    const sp = spotBy.get(b.walk ? b.walk.to : b.at === 'lounge' ? b.spot : null)
+    if (sp && occ.get(sp.id) === n) resting.push({ name: n, x: sp.x, y: sp.y })
+  }
+  for (const a of list) {   // the empty place of a visitor is kept clear too: its owner will be back
+    const b = before.get(a.name)
+    const h = spotBy.get(homeOf.get(a.name))
+    if (h && b && (b.away || b.walk?.kind === 'out')) resting.push({ name: a.name, x: h.x, y: h.y })
+  }
+  const recall = new Set()   // the visitors that must go home now: the owner of the place they sit on is coming back
+  // what a way must not use. wide: a bot at rest also keeps the cells around its own clear (a walker does not brush past it), and so does a walker's way;
+  // narrow: the cell of each bot at rest and of each walker's way; walkers: only the other walkers' ways; room: the bots at rest and their surroundings, not the walkers; bots: only the cells of the bots at rest
+  const hardSets = new Map()   // (name, mode) -> the cells: the same bot asks again for each place it tries
+  const dynFor = (name, mode, dest) => {
+    const memo = `${name}|${mode}`
+    let m = hardSets.get(memo)
+    if (!m) {
+      const h = new Set()
+      // wide ways go round: the cells around a bot at rest, and around a walker's way, cost much more instead of being shut (a search that cannot find a way
+      // round would otherwise try every cell of the room before it gave up)
+      const wide = mode === 'wide' || mode === 'room'
+      const s = wide ? new Map(Array.from(soft, c => [c, 2])) : soft
+      const near = (c, around, w) => { for (const [di, dj] of around) { const n = c + dj * g.nx + di; if (!h.has(n)) s.set(n, Math.max(s.get(n) || 0, w)) } }
+      for (const [c, who] of hardBy) {
+        if (mode === 'walkers' || who.has(name)) continue   // its own cell is where it starts (two bots on neighbouring places may share one)
         h.add(c)
-        if (wide) for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) h.add(c + dj * g.nx + di)
+        if (wide) near(c, AROUND, 8)
       }
+      if (mode !== 'bots' && mode !== 'room') {
+        for (const [n, cells] of reserved) {
+          if (n === name) continue
+          for (const c of cells) {
+            h.add(c)
+            if (mode === 'wide') near(c, AROUND.slice(0, 4), 8)
+          }
+        }
+      }
+      m = { hard: h, soft: s }
+      hardSets.set(memo, m)
     }
-    return { hard: h, soft }
+    return { hard: m.hard, soft: m.soft, keep: othersOf(name, dest).map(o => [o.x, o.y]) }
   }
-
-  const finish = (a, b, extra = {}) => {
-    const out = { ...b, ...extra }
-    next.set(a.name, out)
-    return out
-  }
-  const posOf = (a, b) => {
-    // -> the bot's place now
-    if (b.walk) {
-      const w = b.walk
-      const t = Math.max(0, nowMs - w.start)
-      const d = Math.min(w.len, (t / 1000) * w.speed)
-      const p = alongRoute(w, d)
-      const moving = Math.hypot(p.dx, p.dy) > 1e-6
-      const facing = moving && Math.abs(p.dx + p.dy) > 1e-6 ? (p.dx + p.dy > 0 ? 'front' : 'back') : (b.face || 'front')
-      return { name: a.name, at: b.at, spot: null, x: p.x, y: p.y, z: SEAT_Z, facing, seat: 'stand', pose: 'walk', sleeping: false, walking: true, step: Math.floor(d * 2.2) % 4, to: w.to, face: facing }
-    }
-    if (b.at === 'desk') {
-      const d = deskOf.get(a.name)
-      return { name: a.name, at: 'desk', spot: null, x: d ? d.x : 0, y: d ? d.y : 0, z: SEAT_Z, facing: d && d.row ? 'back' : 'front', seat: 'sit', pose: null, sleeping: false, walking: false, step: 0 }
-    }
-    const sp = spotBy.get(b.spot) || spots[0]
-    return { name: a.name, at: 'lounge', spot: sp.id, ...spotPoint(sp), pose: b.act || null, sleeping: SLEEPING.has(b.act), walking: false, step: 0 }
-  }
-  // a route keeps `CLEAR` tiles from every bot at rest (the ends of the route, where the walker is at home, are not asked: they are its own place)
-  const clearOfBots = (name, route) => {
-    const others = []
-    for (const [n, b] of before) {
-      if (n === name || b.walk || b.at !== 'lounge' || !b.spot) continue
-      const sp = spotBy.get(b.spot)
-      if (sp && occ.get(b.spot) === n) others.push(sp)
-    }
+  // the bots a walk to `dest` keeps clear of: not the one who is on its goal and is sent home
+  const othersOf = (name, dest) => resting.filter(o => o.name !== name && !(dest && Math.hypot(o.x - dest[0], o.y - dest[1]) < 0.05))
+  // a route keeps `CLEAR` tiles from every bot at rest and from the place of every walker
+  const clearOfBots = (name, route, dest) => {
+    let x0 = Infinity
+    let y0 = Infinity
+    let x1 = -Infinity
+    let y1 = -Infinity
+    for (const [x, y] of route) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y) }
+    const others = othersOf(name, dest).filter(o => o.x > x0 - CLEAR && o.x < x1 + CLEAR && o.y > y0 - CLEAR && o.y < y1 + CLEAR)   // only those near the way
+    if (!others.length) return true
     for (let i = 1; i < route.length; i++) {
-      const [x0, y0] = route[i - 1]
-      const [x1, y1] = route[i]
-      const k = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 0.1))
+      const [ax, ay] = route[i - 1]
+      const [bx, by] = route[i]
+      const k = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / 0.1))
       for (let s = 0; s <= k; s++) {
-        const x = x0 + ((x1 - x0) * s) / k
-        const y = y0 + ((y1 - y0) * s) / k
+        const x = ax + ((bx - ax) * s) / k
+        const y = ay + ((by - ay) * s) / k
         for (const o of others) if (Math.hypot(x - o.x, y - o.y) < CLEAR) return false
       }
     }
@@ -404,33 +505,50 @@ export function wanderStep(agents, layout, nowMs, prev, opt = {}) {
   const walkerNear = (name, x, y) => {
     for (const [n, b] of before) {
       if (n === name || !b.walk) continue
-      const p = alongRoute(b.walk, Math.min(b.walk.len, (Math.max(0, nowMs - b.walk.start) / 1000) * b.walk.speed))
+      const p = at(b.walk, nowMs)
       if (Math.hypot(p.x - x, p.y - y) < 1.2) return true
     }
     return false
   }
-  const startWalk = (a, b, from, toSpot) => {
-    // from: [x, y]; toSpot: spotId | 'desk' -> the bot with a walk, or null when there is no way
+  // does another walker's way go by a point (a place it could sit on), closer than CLEAR?
+  const walkerPasses = (name, x, y) => {
+    for (const [n, b] of before) {
+      if (n === name || !b.walk) continue
+      const { pts } = b.walk
+      for (let i = 1; i < pts.length; i++) {
+        const [x0, y0] = pts[i - 1]
+        const [x1, y1] = pts[i]
+        const len2 = (x1 - x0) ** 2 + (y1 - y0) ** 2
+        const t = len2 ? Math.min(1, Math.max(0, ((x - x0) * (x1 - x0) + (y - y0) * (y1 - y0)) / len2)) : 0
+        if (Math.hypot(x0 + (x1 - x0) * t - x, y0 + (y1 - y0) * t - y) < CLEAR) return true
+      }
+    }
+    return false
+  }
+  // `kind`: out (a visit), home (back from a visit), seat (from its desk to a place of the room), desk. `sure`: a walk that must happen (a bot is never carried to
+  // its goal): when no way keeps clear of the others, the shortest one is taken.
+  const startWalk = (a, b, from, toSpot, kind, sure = false, modes = ['wide', 'narrow', 'walkers']) => {
     const dest = toSpot === 'desk' ? (() => { const d = deskOf.get(a.name); return d ? [d.x, d.y] : null })() : (() => { const sp = spotBy.get(toSpot); return sp ? [sp.x, sp.y] : null })()
     if (!dest) return null
     let route = null
     // wide, then narrow, then only the other walkers' ways (a bot between two neighbours on a sofa still gets out: `clearOfBots` keeps its distance)
-    for (const wide of [true, false, null]) {
-      const r = routeOf(g, from, dest, dynFor(a.name, wide))
-      if (r && clearOfBots(a.name, r)) { route = r; break }
+    for (const mode of modes) {
+      const r = routeOf(g, from, dest, dynFor(a.name, mode, dest))
+      if (r && clearOfBots(a.name, r, dest)) { route = r; break }
     }
+    // a walk that must happen goes round the bots at rest if it can, and across the other walkers' ways if it has to
+    if (!route && sure) route = routeOf(g, from, dest, dynFor(a.name, 'room', dest)) || routeOf(g, from, dest, dynFor(a.name, 'bots', dest)) || routeOf(g, from, dest, null)
     if (!route) return null
     const m = measure(route)
     const speed = Math.max(SPEED, m.len / WALK_MAX_S)
-    const cells = cellsOf(g, route)
-    return { ...b, walk: { ...m, start: nowMs, speed, to: toSpot, cells } }
+    return { ...b, walk: { ...m, start: nowMs, speed, to: toSpot, kind, cells: cellsOf(g, route) } }
   }
   const nearestFree = (a, from) => {
     const mine = spotBy.get(homeOf.get(a.name))
     let best = null
     let bd = Infinity
     for (const sp of spots) {
-      if (occ.has(sp.id) && occ.get(sp.id) !== a.name) continue
+      if ((occ.has(sp.id) && occ.get(sp.id) !== a.name) || (held.has(sp.id) && !(mine && sp.id === mine.id))) continue
       const d = (mine && sp.id === mine.id ? -1 : 0) + Math.hypot(sp.x - from[0], sp.y - from[1])
       if (d < bd) { bd = d; best = sp }
     }
@@ -445,54 +563,78 @@ export function wanderStep(agents, layout, nowMs, prev, opt = {}) {
     if (!lounging && !wantsDesk) continue   // not placed (a layout without it)
     let b = before.get(a.name)
     const homeSp = spotBy.get(home)
-    const rest = lounging ? (b && b.at === 'lounge' && b.spot && spotBy.get(b.spot) ? b.spot : home) : null
-
-    if (still || !b) {
-      // first image, a replay, reduced motion, sober mode: on its place, no walk
-      b = lounging ? { at: 'lounge', spot: home, block: j, act: null, nightOf: night, ep } : { at: 'desk', spot: null, block: j }
-      if (lounging) { b.act = restPose(a, homeSp, night, still ? 0 : ep); claim(a.name, home) }
-      bots.set(a.name, posOf(a, finish(a, b)))
+    if (!b) {
+      // a bot that was not there before: on its place, it does not walk to it
+      b = lounging ? { at: 'lounge', spot: home, block: j, act: restPose(a, homeSp, night, ep), nightOf: night, ep } : { at: 'desk', spot: null, block: j }
+      if (lounging) { claim(a.name, home); block(a.name, homeSp.x, homeSp.y) }
+      next.set(a.name, b)
       continue
     }
 
     if (lounging) {
       if (b.at === 'desk' || b.walk?.to === 'desk') {
         // its card ended: from where it stands (its desk, or on its way there) to a place of the room
-        const from = b.walk ? (() => { const p = alongRoute(b.walk, Math.min(b.walk.len, ((nowMs - b.walk.start) / 1000) * b.walk.speed)); return [p.x, p.y] })() : (desk ? [desk.x, desk.y] : [homeSp.x, homeSp.y])
-        const target = nearestFree(a, from)
-        let nb = { at: 'lounge', spot: target.id, block: j, act: null, nightOf: night, ep, face: b.face }
-        claim(a.name, target.id)
-        if (LIVELY.has(a.state)) {
-          const w = startWalk(a, nb, from, target.id)
-          if (w) nb = w
+        const from = b.walk ? (() => { const p = at(b.walk, nowMs); return [p.x, p.y] })() : (desk ? [desk.x, desk.y] : [homeSp.x, homeSp.y])
+        // its own place, even if a visitor sits there (the visitor is sent home); else the nearest free one; none: it waits where it is
+        const sitter = occ.get(home)
+        const visitor = sitter && sitter !== a.name && before.get(sitter)?.away ? sitter : null
+        const target = !sitter || sitter === a.name || visitor ? homeSp : nearestFree(a, from)
+        if (target) {
+          if (visitor) recall.add(visitor)
+          let nb = { at: 'lounge', spot: target.id, block: j, act: null, nightOf: night, ep, face: b.face }
+          claim(a.name, target.id)
+          if (LIVELY.has(a.state)) {
+            const w = startWalk(a, nb, from, target.id, 'seat', true)
+            if (w) nb = w
+          }
+          if (!nb.walk) nb.act = restPose(a, target, night, ep)
+          b = nb
         }
-        if (!nb.walk) nb.act = restPose(a, target, night, ep)
-        b = nb
       } else if (b.walk) {
-        // on its way to a place: arrives
-        if (nowMs - b.walk.start >= (b.walk.len / b.walk.speed) * 1000) {
+        // on its way to a place: arrives. A visit lasts a few seconds more, then it goes home
+        if (over(b.walk, nowMs)) {
           const sp = spotBy.get(b.walk.to) || homeSp
-          b = { at: 'lounge', spot: sp.id, block: b.block, act: restPose(a, sp, night, ep), nightOf: night, ep, face: b.face }
+          const visit = b.walk.kind === 'out'
+          b = { at: 'lounge', spot: sp.id, block: b.block, act: restPose(a, sp, night, ep), nightOf: night, ep, face: b.face, ...(visit ? { away: true, until: Math.min(nowMs + STAY_MIN + (hash(`${a.name}|stay|${b.block}`) % STAY_SPAN), b.block * BLOCK_MS + BACK_LATEST) } : {}) }
           claim(a.name, sp.id)
           block(a.name, sp.x, sp.y)
         }
       } else {
+        const rest = b.spot && spotBy.has(b.spot) ? b.spot : home
         const sp = spotBy.get(rest)
         if (rest !== b.spot) b = { ...b, spot: rest, act: restPose(a, sp, night, ep) }
         if (b.nightOf !== night || b.ep !== ep) b = { ...b, nightOf: night, ep, act: restPose(a, sp, night, ep) }   // the light turns, or a new time slot: what it does is drawn again
-        if (!LIVELY.has(a.state)) { if (b.act) b = { ...b, act: null } } else if (j > b.block) {
-          // its time block: it may leave for another free place
-          const at = j * BLOCK_MS + TURN_FROM + (hash(`${a.name}|turn|${j}`) % TURN_SPAN)
-          if (nowMs >= at && nowMs >= (b.retry || 0) && walkerNear(a.name, sp.x, sp.y)) b = { ...b, retry: nowMs + 1500 }   // somebody is passing its seat: it waits
-          else if (nowMs >= at && nowMs >= (b.retry || 0)) {
-            // no free place or no way now: it tries again in 3 s, and gives up for this block after 20 tries
-            const order = spots.filter(s => s.id !== b.spot && !occ.has(s.id)).sort((p, q) => hash(`${a.name}|to|${j}|${p.id}`) - hash(`${a.name}|to|${j}|${q.id}`))
-            let gone = null
-            for (const t of order.slice(0, 10)) {
-              const w = startWalk(a, { ...b, block: j }, [sp.x, sp.y], t.id)
-              if (w) { gone = { w, t }; break }
+        if (!LIVELY.has(a.state) && b.act) b = { ...b, act: null }
+        if (b.spot !== home) {
+          // away on a visit, or put out of its place by someone who sat there: it goes home when the time of its visit is over, or when its place is free
+          const evicted = recall.has(a.name) || (occ.has(b.spot) && occ.get(b.spot) !== a.name)
+          // a visitor whose time is up waits while somebody passes by its seat (but never past the end of its time: it is home before the block is over)
+          const late = nowMs >= j * BLOCK_MS + BACK_LATEST + 10_000
+          const back = b.away ? evicted || (nowMs >= b.until && (late || !walkerNear(a.name, sp.x, sp.y))) : !occ.has(home) || occ.get(home) === a.name
+          if (back) {
+            const w = startWalk(a, { ...b, away: undefined, until: undefined }, [sp.x, sp.y], home, 'home', evicted || late)
+            if (w) { if (occ.get(b.spot) === a.name) occ.delete(b.spot); claim(a.name, home); b = { ...w, spot: null, at: 'lounge' } }
+          }
+        } else if (LIVELY.has(a.state) && j > b.block) {
+          // its turn of the time block: it leaves its place for a free one, and is back before the block is over
+          const at0 = j * BLOCK_MS + OUT_FROM + (hash(`${a.name}|turn|${j}`) % OUT_SPAN)
+          if (nowMs > j * BLOCK_MS + OUT_LATEST) b = { ...b, block: j }   // too late for this block: it stays
+          else if (nowMs >= at0 && nowMs >= (b.retry || 0)) {
+            if (walkerNear(a.name, sp.x, sp.y)) b = { ...b, retry: nowMs + 1500 }   // somebody is passing its seat: it waits
+            else {
+              // no free place or no way now: it tries again in 3 s
+              const order = spots.filter(s => s.id !== b.spot && !occ.has(s.id) && !held.has(s.id) && !walkerPasses(a.name, s.x, s.y)).sort((p, q) => hash(`${a.name}|to|${j}|${p.id}`) - hash(`${a.name}|to|${j}|${q.id}`))
+              let gone = null
+              for (const mode of ['wide', 'narrow', 'walkers']) {   // a way that goes well round first, then ones that squeeze by, to fewer places
+                for (const t of order.slice(0, mode === 'wide' ? 4 : 2)) {
+                  const w = startWalk(a, { ...b, block: j }, [sp.x, sp.y], t.id, 'out', false, [mode])
+                  if (w) { gone = { w, t }; break }
+                }
+                if (gone) break
+              }
+              // a visit is not a duty: after four tries it stays this block
+              if (gone) { occ.delete(b.spot); held.add(home); claim(a.name, gone.t.id); b = { ...gone.w, spot: null, at: 'lounge', retry: 0, tries: 0 } } else b = { ...b, retry: nowMs + 3000, tries: (b.tries || 0) + 1, ...((b.tries || 0) >= 3 ? { block: j, tries: 0 } : {}) }
             }
-            if (gone) { occ.delete(b.spot); claim(a.name, gone.t.id); b = { ...gone.w, spot: null, at: 'lounge', retry: 0, tries: 0 } } else b = { ...b, retry: nowMs + 3000, tries: (b.tries || 0) + 1, ...((b.tries || 0) >= 19 ? { block: j, tries: 0 } : {}) }
           }
         }
         if (!b.walk) claim(a.name, b.spot)
@@ -500,23 +642,80 @@ export function wanderStep(agents, layout, nowMs, prev, opt = {}) {
     } else if (wantsDesk) {
       if (b.at === 'lounge') {
         const sp = spotBy.get(b.spot)
-        const from = b.walk ? (() => { const p = alongRoute(b.walk, Math.min(b.walk.len, ((nowMs - b.walk.start) / 1000) * b.walk.speed)); return [p.x, p.y] })() : (sp ? [sp.x, sp.y] : [desk.x, desk.y])
+        const from = b.walk ? (() => { const p = at(b.walk, nowMs); return [p.x, p.y] })() : (sp ? [sp.x, sp.y] : [desk.x, desk.y])
         if (b.walk && b.walk.to !== 'desk') occ.delete(b.walk.to)
         if (b.spot) occ.delete(b.spot)
-        let nb = { at: 'desk', spot: null, block: j, face: b.face }
-        const w = startWalk(a, nb, from, 'desk')
-        b = w || nb
-      } else if (b.walk && nowMs - b.walk.start >= (b.walk.len / b.walk.speed) * 1000) b = { at: 'desk', spot: null, block: j, face: b.face }
+        const nb = { at: 'desk', spot: null, block: j, face: b.face }
+        b = startWalk(a, nb, from, 'desk', 'desk', true) || nb
+      } else if (b.walk && over(b.walk, nowMs)) b = { at: 'desk', spot: null, block: j, face: b.face }
     }
-    const done = finish(a, b)
-    const p = posOf(a, done)
+    next.set(a.name, b)
+    if (b.walk) reserved.set(a.name, b.walk.cells)
+  }
+  return next
+}
+
+/** Where each bot of `state` is at the instant `nowMs`: a walk is measured along its way by the real time, the rest comes from the steps. */
+function present(ctx, state, nowMs, night) {
+  const { spotBy, spots, deskOf, list } = ctx
+  const ep = Math.floor(nowMs / EPOCH_MS)
+  const bots = new Map()
+  const walkers = []
+  const seated = (a, b, spotId) => {
+    const sp = spotBy.get(spotId) || spots[0]
+    const act = b.act !== undefined && !b.walk ? b.act : restPose(a, sp, night, ep)
+    return { name: a.name, at: 'lounge', spot: sp.id, ...spotPoint(sp), pose: act || null, sleeping: SLEEPING.has(act), walking: false, step: 0 }
+  }
+  const sitting = a => {
+    const d = deskOf.get(a.name)
+    return { name: a.name, at: 'desk', spot: null, x: d ? d.x : 0, y: d ? d.y : 0, z: SEAT_Z, facing: d && d.row ? 'back' : 'front', seat: 'sit', pose: null, sleeping: false, walking: false, step: 0 }
+  }
+  for (const a of list) {
+    const b = state.get(a.name)
+    if (!b) continue
+    let p
+    if (b.walk && !over(b.walk, nowMs)) {
+      // under way
+      const w = b.walk
+      const d = Math.min(w.len, (Math.max(0, nowMs - w.start) / 1000) * w.speed)
+      const q = alongRoute(w, d)
+      const moving = Math.hypot(q.dx, q.dy) > 1e-6
+      const facing = moving && Math.abs(q.dx + q.dy) > 1e-6 ? (q.dx + q.dy > 0 ? 'front' : 'back') : (b.face || 'front')
+      p = { name: a.name, at: b.at, spot: null, x: q.x, y: q.y, z: SEAT_Z, facing, seat: 'stand', pose: 'walk', sleeping: false, walking: true, step: Math.floor(d * 2.2) % 4, to: w.to, face: facing }
+    } else if (b.walk) p = b.walk.to === 'desk' ? sitting(a) : seated(a, { act: undefined }, b.walk.to)   // there, and the next step has not been taken yet
+    else if (b.at === 'desk') p = sitting(a)
+    else p = seated(a, b, b.spot)
     bots.set(a.name, p)
     if (p.walking) walkers.push(p)
-    if (done.walk) reserved.set(a.name, done.walk.cells)
   }
   // the key: where everybody stands (a walker by its goal), what each does; a step of the walk does not change it
   const key = [...bots.values()].map(p => `${p.name}:${p.walking ? `>${p.to}` : `${p.at}.${p.spot || ''}.${p.pose || ''}`}`).join(',')
-  return { bots, walkers, prev: { bots: next }, key }
+  return { bots, walkers, key }
+}
+
+/**
+ * The room at the instant `nowMs`. `prev` is what the last call returned (`.prev`), or null (the first image): everybody is on their own place, nobody walks.
+ * The planner steps on the ticks (a multiple of TICK_MS) and never between: asked every 83 ms or every 5 s, from one page or another, it says the same
+ * thing at the same instant. Only the length run along a walk comes from the real time.
+ * Nothing is mutated: `prev` of the answer goes back in the next call.
+ */
+export function wanderStep(agents, layout, nowMs, prev, opt = {}) {
+  const night = Boolean(opt.night)
+  const lounge = layout.lounge
+  const tick = Math.floor(nowMs / TICK_MS) * TICK_MS
+  if (!lounge.blocks || !(lounge.spots || []).length) return { bots: new Map(), walkers: [], prev: { bots: new Map(), tick }, key: '' }
+  const ctx = contextOf(agents, layout, opt.season || null)
+  let state
+  let last = tick
+  if (opt.still || !prev) state = placeAll(ctx, tick, night, { still: Boolean(opt.still), canonical: Boolean(opt.canonical) })
+  else {
+    state = prev.bots
+    last = Math.max(prev.tick, tick - 3600_000)   // an hour of steps at most: an older memory is of no use
+    for (let k = last + TICK_MS; k <= tick; k += TICK_MS) state = advance(ctx, state, k, night)
+    last = Math.max(prev.tick, tick)
+  }
+  const out = present(ctx, state, nowMs, night)
+  return { bots: out.bots, walkers: out.walkers, prev: { bots: state, tick: last }, key: out.key }
 }
 
 /** What a bot does when it settles on a place. A bot that does not move about does nothing in particular. */
@@ -545,7 +744,8 @@ export function withMotion(layout, res) {
     for (const s of layout.lounge.seats) {
       const p = bots.get(s.agent.name)
       mine.add(s.agent.name)
-      if (!p || p.at === 'desk') continue   // gone to its desk: not in the room
+      if (!p) continue
+      if (p.at === 'desk') { seats.push(s); continue }   // gone to its desk: not in the room (waiting for a place to come back to: on the one it had)
       if (p.walking) { const sp = p.to === 'desk' ? null : layout.lounge.spots.find(x => x.id === p.to); seats.push({ ...s, ...(sp ? { spot: sp.id, kind: sp.kind, x: sp.x, y: sp.y, z: sp.z, facing: sp.facing, seat: sp.seat } : {}), walking: true, pose: 'walk' }); continue }
       const sp = layout.lounge.spots.find(x => x.id === p.spot)
       seats.push({ ...s, spot: p.spot, kind: sp ? sp.kind : s.kind, x: p.x, y: p.y, z: p.z, facing: p.facing, seat: p.seat, pose: p.pose, sleeping: p.sleeping })

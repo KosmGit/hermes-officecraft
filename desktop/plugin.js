@@ -2407,8 +2407,8 @@ function eligibleParents(draft, id) {
 function addCard(draft, phase, who = "") {
   const [id, seq] = nextId(draft);
   const card = blank(id, Math.min(Math.max(0, phase), draft.phases.length - 1), who);
-  const at = draft.cards.reduce((n, c, i) => c.phase <= card.phase ? i + 1 : n, 0);
-  const cards = [...draft.cards.slice(0, at), card, ...draft.cards.slice(at)];
+  const at2 = draft.cards.reduce((n, c, i) => c.phase <= card.phase ? i + 1 : n, 0);
+  const cards = [...draft.cards.slice(0, at2), card, ...draft.cards.slice(at2)];
   return { ...draft, cards, seq, sel: id };
 }
 function removeCard(draft, id) {
@@ -2420,9 +2420,9 @@ function duplicateCard(draft, id) {
   const src = cardById(draft, id);
   if (!src || isGuard(src)) return draft;
   const [nid, seq] = nextId(draft);
-  const at = draft.cards.findIndex((c) => c.id === id) + 1;
+  const at2 = draft.cards.findIndex((c) => c.id === id) + 1;
   const copy = { ...src, id: nid, parents: [...src.parents] };
-  return { ...draft, cards: [...draft.cards.slice(0, at), copy, ...draft.cards.slice(at)], seq, sel: nid };
+  return { ...draft, cards: [...draft.cards.slice(0, at2), copy, ...draft.cards.slice(at2)], seq, sel: nid };
 }
 function patchCard(draft, id, patch) {
   return { ...draft, cards: draft.cards.map((c) => c.id === id ? { ...c, ...patch } : c) };
@@ -2443,8 +2443,8 @@ function addPhase(draft, name, withGuard = true) {
 }
 function addGuard(draft, phase) {
   if (phase < 1 || phase >= draft.phases.length || draft.cards.some((c) => isGuard(c) && c.phase === phase)) return draft;
-  const at = draft.cards.reduce((n, c, i) => c.phase < phase ? i + 1 : n, 0);
-  return { ...draft, cards: [...draft.cards.slice(0, at), { id: guardRef(phase), kind: "guard", phase, parents: [] }, ...draft.cards.slice(at)] };
+  const at2 = draft.cards.reduce((n, c, i) => c.phase < phase ? i + 1 : n, 0);
+  return { ...draft, cards: [...draft.cards.slice(0, at2), { id: guardRef(phase), kind: "guard", phase, parents: [] }, ...draft.cards.slice(at2)] };
 }
 function removeLastPhase(draft) {
   const last = draft.phases.length - 1;
@@ -2691,9 +2691,9 @@ function templateCards(id, params, L = EN) {
   const named = Array.isArray(params?.who) ? params.who : null;
   let seq = 0;
   const make = (phase, who, title, parents, key) => {
-    const at = seq;
+    const at2 = seq;
     seq += 1;
-    const c = { ...blank(`t${seq}`, phase, typeof named?.[at] === "string" && named[at] || who), title, parents };
+    const c = { ...blank(`t${seq}`, phase, typeof named?.[at2] === "string" && named[at2] || who), title, parents };
     cards.push(c);
     keys.push(key);
     return c.id;
@@ -3470,9 +3470,9 @@ function previewStyle(platform) {
 }
 function splitTitle(title) {
   const text3 = plain(title);
-  const at = text3.indexOf(" ");
-  const head = at < 0 ? text3 : text3.slice(0, at);
-  const rest3 = at < 0 ? "" : text3.slice(at + 1);
+  const at2 = text3.indexOf(" ");
+  const head = at2 < 0 ? text3 : text3.slice(0, at2);
+  const rest3 = at2 < 0 ? "" : text3.slice(at2 + 1);
   if (CODE_RE.test(head) && head.length <= 16 && (/\d/.test(head) || SEP_RE.test(rest3) || !rest3)) return [head, rest3.replace(SEP_RE, "").trim()];
   return [null, text3];
 }
@@ -3480,8 +3480,8 @@ function cut2(text3, limit = TITLE_MAX2) {
   const all = chars(text3);
   if (all.length <= limit) return text3;
   let head = all.slice(0, limit - 1);
-  const at = head.lastIndexOf(" ");
-  if (at >= Math.floor(limit / 2)) head = head.slice(0, at);
+  const at2 = head.lastIndexOf(" ");
+  if (at2 >= Math.floor(limit / 2)) head = head.slice(0, at2);
   return `${head.join("").replace(/[ ,;:.—–\-·(]+$/u, "")}…`;
 }
 function clock(ts) {
@@ -3582,7 +3582,7 @@ var countPhrase = (kind, n, lang4, short = false) => {
   if (kind === "decision" && short) return fill(w[n === 1 ? "decision_s1" : "decision_sn"], { n });
   return fill(w[`${kind}${n === 1 ? "1" : "n"}`], { n });
 };
-function formatMessage(facts, lang4 = "en", { label = "Officecraft", platform = null, style = null, now = null, quiet: quiet2 = null, test = false } = {}) {
+function formatMessage(facts, lang4 = "en", { label = "Officecraft", platform = null, style = null, now = null, quiet: quiet3 = null, test = false } = {}) {
   const w = WORDS[lang4] || WORDS.en;
   const st = style || styleFor(platform);
   const cleaned = facts.map(cleanFact).filter(Boolean);
@@ -3593,10 +3593,10 @@ function formatMessage(facts, lang4 = "en", { label = "Officecraft", platform = 
   const types = TYPE_ORDER.filter((t) => byType[t].length);
   const where = projects.length === 1 ? ` · ${st.esc(projects[0])}` : multi ? ` · ${fill(w.projects, { n: projects.length })}` : "";
   let head;
-  if (quiet2) {
-    const start = typeof quiet2.from === "string" && CLOCK_RE.test(quiet2.from) ? quiet2.from : "?";
-    const end = typeof quiet2.to === "string" && CLOCK_RE.test(quiet2.to) ? quiet2.to : "?";
-    const resolved = int(quiet2.resolved);
+  if (quiet3) {
+    const start = typeof quiet3.from === "string" && CLOCK_RE.test(quiet3.from) ? quiet3.from : "?";
+    const end = typeof quiet3.to === "string" && CLOCK_RE.test(quiet3.to) ? quiet3.to : "?";
+    const resolved = int(quiet3.resolved);
     head = `${QUIET_SYMBOL} ${st.bold(fill(w.quiet, { start, end, n: cleaned.length }) + (resolved ? fill(resolved === 1 ? w.resolved1 : w.resolved, { m: resolved }) : ""))}${where}`;
   } else if (types.length === 1) head = `${SYMBOLS[types[0]]} ${st.bold(countPhrase(types[0], byType[types[0]].length, lang4))}${where}`;
   else head = st.bold(cleaned.length === 1 ? w.facts1 : fill(w.factsn, { n: cleaned.length })) + where;
@@ -3614,7 +3614,7 @@ function formatMessage(facts, lang4 = "en", { label = "Officecraft", platform = 
         shown += 1;
       }
     }
-    if ((types.length > 1 || quiet2) && block.length) lines.push(`${SYMBOLS[t]} ${st.bold(countPhrase(t, group.length, lang4, true))}`);
+    if ((types.length > 1 || quiet3) && block.length) lines.push(`${SYMBOLS[t]} ${st.bold(countPhrase(t, group.length, lang4, true))}`);
     lines.push(...block);
   }
   const extra = cleaned.length - shown;
@@ -3658,7 +3658,7 @@ function toNotify(body) {
     routes = Object.fromEntries(NOTIFY_TYPES.map((type) => [type, legacy.length && LEGACY_TYPES.includes(type) && (types[type] || !anyOn) ? legacy : []]));
   }
   const q = s.quiet && typeof s.quiet === "object" ? s.quiet : {};
-  const quiet2 = {
+  const quiet3 = {
     enabled: q.enabled === true,
     from: clockOr(q.from, DEFAULT_QUIET.from),
     to: clockOr(q.to, DEFAULT_QUIET.to),
@@ -3673,7 +3673,7 @@ function toNotify(body) {
   return {
     types,
     routes,
-    quiet: quiet2,
+    quiet: quiet3,
     targets,
     max,
     cap: Number(body.hourlyCap) || 0,
@@ -3686,11 +3686,11 @@ function toNotify(body) {
 function changeBody(current, change, lang4) {
   const types = { ...current.types, ...change.types || {} };
   const routes = { ...current.routes, ...change.routes || {} };
-  const quiet2 = { ...current.quiet, ...change.quiet || {} };
+  const quiet3 = { ...current.quiet, ...change.quiet || {} };
   return {
     types: Object.fromEntries(NOTIFY_TYPES.map((type) => [type, types[type] === true])),
     routes: Object.fromEntries(NOTIFY_TYPES.map((type) => [type, uniq(routes[type] || []).slice(0, current.max || MAX_ROUTES)])),
-    quiet: { enabled: quiet2.enabled === true, from: clockOr(quiet2.from, DEFAULT_QUIET.from), to: clockOr(quiet2.to, DEFAULT_QUIET.to), urgent: uniq(quiet2.urgent || []).filter((type) => NOTIFY_TYPES.includes(type)) },
+    quiet: { enabled: quiet3.enabled === true, from: clockOr(quiet3.from, DEFAULT_QUIET.from), to: clockOr(quiet3.to, DEFAULT_QUIET.to), urgent: uniq(quiet3.urgent || []).filter((type) => NOTIFY_TYPES.includes(type)) },
     lang: ["en", "fr", "es"].includes(lang4) ? lang4 : "en"
   };
 }
@@ -3711,13 +3711,13 @@ var hourChoices = (value) => {
   const all = Array.from({ length: 24 }, (_, h) => clockOfHour(h));
   return CLOCK.test(value) && !all.includes(value) ? [...all, value].sort() : all;
 };
-var quietEmpty = (quiet2) => quiet2.from === quiet2.to;
-function quietSentence(quiet2) {
-  if (!quiet2.enabled || quietEmpty(quiet2)) return null;
-  return { from: quiet2.from, to: quiet2.to, urgent: NOTIFY_TYPES.filter((type) => quiet2.urgent.includes(type)) };
+var quietEmpty = (quiet3) => quiet3.from === quiet3.to;
+function quietSentence(quiet3) {
+  if (!quiet3.enabled || quietEmpty(quiet3)) return null;
+  return { from: quiet3.from, to: quiet3.to, urgent: NOTIFY_TYPES.filter((type) => quiet3.urgent.includes(type)) };
 }
 function sampleFact(type, words, nowSec) {
-  const at = (h, m) => new Date(2026, 0, 1, h, m).getTime() / 1e3;
+  const at2 = (h, m) => new Date(2026, 0, 1, h, m).getTime() / 1e3;
   const code = (n) => `${words.mark}-${n}`;
   switch (type) {
     case "decision":
@@ -3725,7 +3725,7 @@ function sampleFact(type, words, nowSec) {
     case "silent":
       return { state: "silent", board: words.board, title: `${code(2)} — ${words.silent}`, agent: "frontend", since: nowSec - 7 * 60 };
     case "gateway":
-      return { state: "stopped", start: at(2, 10), end: at(2, 48) };
+      return { state: "stopped", start: at2(2, 10), end: at2(2, 48) };
     case "cron":
       return { state: "cron_failed", title: words.cron, agent: "default", since: nowSec - 3 * 60 };
     case "campaign":
@@ -4193,8 +4193,8 @@ function chainOf(index, card, nowMs = 0, { depthMax = QUEUE_DEPTH_MAX, cardsMax 
   let capped = false;
   for (let depth = 1; frontier.length; depth++) {
     const next = [];
-    for (const at of frontier) {
-      for (const p of index.parents.get(at.key) || []) {
+    for (const at2 of frontier) {
+      for (const p of index.parents.get(at2.key) || []) {
         if (depthOf2.has(p.key)) continue;
         if (depthOf2.size >= cardsMax) {
           capped = true;
@@ -4222,8 +4222,8 @@ function behindOf(index, starts, { depthMax = QUEUE_DEPTH_MAX, cardsMax = QUEUE_
   let capped = false;
   for (let depth = 1; frontier.length; depth++) {
     const next = [];
-    for (const at of frontier) {
-      for (const c of index.children.get(at.key) || []) {
+    for (const at2 of frontier) {
+      for (const c of index.children.get(at2.key) || []) {
         if (seen.has(c.key)) continue;
         if (seen.size >= cardsMax) {
           capped = true;
@@ -4392,8 +4392,8 @@ function buildOffice(desks, live, nowMs = Date.now()) {
     }
     const queued = waiting.get(desk.name) || [];
     state2 = queuedState(state2, { running: running.length, blocked: blocked.length, queued: queued.length });
-    const quiet2 = quietCards(runningCards({ running }, nowMs), state2);
-    return { ...desk, state: state2, silentMs, home, mine, blocked, running, quiet: quiet2, queued };
+    const quiet3 = quietCards(runningCards({ running }, nowMs), state2);
+    return { ...desk, state: state2, silentMs, home, mine, blocked, running, quiet: quiet3, queued };
   });
   const hall = agents.filter((a) => !a.home);
   return { mode: full ? "full" : "roster", agents, boards, hall, ops: full ? toOps(live.ops) : null };
@@ -4441,7 +4441,7 @@ var DAY_MS2 = 864e5;
 function axisTicks(fromMs, toMs2, lang4 = "en") {
   const span2 = toMs2 - fromMs;
   if (!(span2 > 0)) return [];
-  const at = (ms2) => (ms2 - fromMs) / span2;
+  const at2 = (ms2) => (ms2 - fromMs) / span2;
   const long = span2 > 36 * HOUR_MS;
   const hh = new Intl.DateTimeFormat(lang4, { hour: "2-digit", minute: "2-digit", hour12: false });
   const dd = new Intl.DateTimeFormat(lang4, { weekday: "short" });
@@ -4454,8 +4454,8 @@ function axisTicks(fromMs, toMs2, lang4 = "en") {
   else d.setHours(Math.ceil(d.getHours() / (step / HOUR_MS)) * (step / HOUR_MS), 0, 0, 0);
   for (let ms2 = d.getTime(); ms2 < toMs2; ms2 += step) {
     const t = long ? new Date(ms2).setHours(0, 0, 0, 0) : ms2;
-    if (t <= fromMs || at(t) < 0.08 || at(t) > 0.92) continue;
-    out.push({ ms: t, at: at(t), label: long ? dd.format(t) : hh.format(t) });
+    if (t <= fromMs || at2(t) < 0.08 || at2(t) > 0.92) continue;
+    out.push({ ms: t, at: at2(t), label: long ? dd.format(t) : hh.format(t) });
   }
   out.push({ ms: toMs2, at: 1, label: edgeLabel(toMs2), edge: true });
   return out;
@@ -4587,10 +4587,10 @@ function liveAt(replay, atMs) {
   for (const b of replay.boards) {
     if (b.sinceMs != null && b.sinceMs > atMs) continue;
     const open = openRunsAt(b, atMs);
-    const quiet2 = silentAt(b, atMs);
+    const quiet3 = silentAt(b, atMs);
     const tasks = cardsAt(b, atMs).map((c) => {
       const run = c.status === "running" ? open.find((r) => r.task === c.id) : null;
-      const hush = run ? quiet2.find((s) => s.task === c.id) : null;
+      const hush = run ? quiet3.find((s) => s.task === c.id) : null;
       return {
         id: c.id,
         title: c.title,
@@ -4616,13 +4616,13 @@ function liveAt(replay, atMs) {
 }
 function officeAt(desks, replay, atMs, homes = null) {
   const { live, working } = liveAt(replay, atMs);
-  const at = (Array.isArray(desks) ? desks : []).map((d) => ({
+  const at2 = (Array.isArray(desks) ? desks : []).map((d) => ({
     ...d,
     state: working.has(d.name) ? "working" : d.state === "new" || d.state === "unknown" ? d.state : "idle",
     lastActivityMs: null
     // « last seen N min ago » is about now, not about T
   }));
-  const office = buildOffice(at, live, atMs);
+  const office = buildOffice(at2, live, atMs);
   if (!homes) return office;
   const known2 = new Set(office.boards.map((b) => b.slug));
   const agents = office.agents.map((a) => !a.home && homes.get(a.name) && known2.has(homes.get(a.name)) ? { ...a, home: homes.get(a.name) } : a);
@@ -5033,7 +5033,7 @@ var en = {
   blockedCards: (n) => n === 1 ? "1 blocked" : `${n} blocked`,
   // one discreet banner: the read of /live keeps failing (the data shown are from HH:MM) and/or sources the agent half could not read
   banner: {
-    stale: (at) => `Showing data from ${at}. Updates are failing.`,
+    stale: (at2) => `Showing data from ${at2}. Updates are failing.`,
     partial: (list) => `Partial data: ${list}.`,
     more: (n) => `+${n}`,
     source: {
@@ -5701,17 +5701,17 @@ var en = {
     crons: (active, failing) => `${active} active scheduled ${active === 1 ? "job" : "jobs"}${failing ? `, ${failing} failing` : ", none failing"}`,
     cronsNone: "No active scheduled jobs.",
     cronsUnknown: "Scheduled job status is unknown.",
-    clock: (at) => `The clock shows ${at}, the time of the last update.`,
+    clock: (at2) => `The clock shows ${at2}, the time of the last update.`,
     desk: (n) => n === 1 ? "1 decision is waiting for you (a blocked card)." : `${n} decisions are waiting for you (blocked cards).`,
     deskNone: "No decisions are waiting for you.",
     badgeName: (name) => `${name}: model differs from the default`,
     badge: (code, model, def = "") => def ? `Card ${code}: ${model} — the bot’s default model: ${def}` : `Card ${code}: ${model} — the bot’s default model is unknown`,
     badgeActual: (m) => `Model actually used: ${m}`,
     src: {
-      kanban: (slug, at) => `kanban ${slug}${at ? `, read at ${at}` : ""}`,
-      kanbanAll: (n, at) => `kanban, ${n} ${n === 1 ? "project" : "projects"}${at ? `, read at ${at}` : ""}`,
-      gateway: (at) => `Hermes gateway status${at ? `, read at ${at}` : ""}`,
-      crons: (at) => `Hermes scheduled jobs${at ? `, read at ${at}` : ""}`,
+      kanban: (slug, at2) => `kanban ${slug}${at2 ? `, read at ${at2}` : ""}`,
+      kanbanAll: (n, at2) => `kanban, ${n} ${n === 1 ? "project" : "projects"}${at2 ? `, read at ${at2}` : ""}`,
+      gateway: (at2) => `Hermes gateway status${at2 ? `, read at ${at2}` : ""}`,
+      crons: (at2) => `Hermes scheduled jobs${at2 ? `, read at ${at2}` : ""}`,
       clock: "this device’s clock",
       noAgentHalf: "needs Officecraft’s agent half, which is not available",
       card: (board, code) => `kanban ${board}, card ${code}`
@@ -5774,14 +5774,14 @@ var en = {
       where: (place) => `In the office: ${place}`
     },
     src: {
-      cards: (n, at) => `kanban cards, ${n} ${n === 1 ? "project" : "projects"}${at ? `, read at ${at}` : ""}`,
-      runs: (at) => `kanban runs${at ? `, read at ${at}` : ""}`,
-      events: (at) => `kanban events${at ? `, read at ${at}` : ""}`,
-      sessions: (at) => `Hermes session totals, every profile${at ? `, read at ${at}` : ""}`,
-      links: (at) => `kanban cards and their links${at ? `, read at ${at}` : ""}`,
-      crons: (at) => `Hermes scheduled jobs, execution history${at ? `, read at ${at}` : ""}`,
-      skills: (at) => `bot skills (change date) and kanban cards${at ? `, read at ${at}` : ""}`,
-      audit: (at) => `the audit log of Officecraft’s agent half${at ? `, read at ${at}` : ""}`
+      cards: (n, at2) => `kanban cards, ${n} ${n === 1 ? "project" : "projects"}${at2 ? `, read at ${at2}` : ""}`,
+      runs: (at2) => `kanban runs${at2 ? `, read at ${at2}` : ""}`,
+      events: (at2) => `kanban events${at2 ? `, read at ${at2}` : ""}`,
+      sessions: (at2) => `Hermes session totals, every profile${at2 ? `, read at ${at2}` : ""}`,
+      links: (at2) => `kanban cards and their links${at2 ? `, read at ${at2}` : ""}`,
+      crons: (at2) => `Hermes scheduled jobs, execution history${at2 ? `, read at ${at2}` : ""}`,
+      skills: (at2) => `bot skills (change date) and kanban cards${at2 ? `, read at ${at2}` : ""}`,
+      audit: (at2) => `the audit log of Officecraft’s agent half${at2 ? `, read at ${at2}` : ""}`
     },
     ach: {
       chain: { name: "First chain closed", cond: "A project with at least 10 live cards, all done.", where: "a trophy in the showcase" },
@@ -5940,7 +5940,7 @@ var en = {
     testFor: (who) => `Send a test to ${who}`,
     testingFor: (who) => `Sending a test to ${who}…`,
     tested: {
-      sent: (at) => `Sent at ${at}`,
+      sent: (at2) => `Sent at ${at2}`,
       wait: (s) => s > 60 ? `Wait ${Math.ceil(s / 60)} min` : `Wait ${s} s`,
       unknown_target: "Recipient unknown to Hermes.",
       platform_not_connected: "Not connected in Hermes.",
@@ -5988,7 +5988,7 @@ var en = {
     open: "Replay",
     openTip: "See the office as it was at a past moment. Read-only.",
     openBusy: "An action is in progress. Finish or cancel it before opening Replay.",
-    banner: (at) => `Replay: ${at}`,
+    banner: (at2) => `Replay: ${at2}`,
     bannerNote: "Read-only: you cannot act on the past.",
     loadingPast: "Loading the past…",
     retry: "Try again",
@@ -6013,8 +6013,8 @@ var en = {
     state: (working, waiting, silent = 0) => `${working} working · ${waiting} waiting for you · ${silent} silent`,
     stateNone: "Nobody was working at this moment.",
     titlesNote: "Card titles are the current ones: Hermes keeps no title history. Deleted cards, projects and agents are not replayed.",
-    since: (slug, at) => `Project ${slug}: events go back only to ${at}.`,
-    truncated: (at) => `Too many events to load at once: the list stops at ${at}. The office is accurate up to that point.`,
+    since: (slug, at2) => `Project ${slug}: events go back only to ${at2}.`,
+    truncated: (at2) => `Too many events to load at once: the list stops at ${at2}. The office is accurate up to that point.`,
     partial: "Some sources could not be read: the events below may be incomplete.",
     boardsAbsent: "No projects existed yet at this moment.",
     moment: {
@@ -6117,8 +6117,8 @@ var en = {
       usageNote: "Sessions are counted by start time; tokens are not timestamped per call.",
       byAgent: "Runs by agent",
       agentRuns: (runs, calls) => `${runs} ${runs === 1 ? "run" : "runs"}${calls == null ? " · usage unknown" : ` · ${calls} ${isOne(calls) ? "call" : "calls"}`}`,
-      since: (slug, at) => `Project ${slug}: events go back only to ${at}, so the count may be low.`,
-      truncated: (at) => `Too many events: counted only up to ${at}.`
+      since: (slug, at2) => `Project ${slug}: events go back only to ${at2}, so the count may be low.`,
+      truncated: (at2) => `Too many events: counted only up to ${at2}.`
     }
   },
   usage: {
@@ -6205,15 +6205,15 @@ var en = {
       error: "The quota could not be read from Hermes.",
       perModel: "one model",
       gauge: (label, pct) => `${label}: ${pct}% used`,
-      resets: (at) => `resets ${at}`,
+      resets: (at2) => `resets ${at2}`,
       resetPast: "reset time has passed; the reading will update",
       noReset: "reset time unknown",
       none: (list) => `Hermes reports no quota for ${list} yet (the first reading of a session can be empty). Nothing is shown, rather than 0%.`,
       noRoute: "No provider used in this period exposes a quota.",
       needsUsage: "The quota is read for the providers that were used: the usage has to be read first.",
       some: (list) => `No quota reported for: ${list}.`,
-      readAt: (at) => `Read at ${at}`,
-      note: (at) => `The account’s quota, not an agent’s. Read from Hermes at ${at}, refreshed at most every 2 minutes.`
+      readAt: (at2) => `Read at ${at2}`,
+      note: (at2) => `The account’s quota, not an agent’s. Read from Hermes at ${at2}, refreshed at most every 2 minutes.`
     },
     balance: {
       title: "Nous account",
@@ -6621,7 +6621,7 @@ var en = {
       spot: (name) => `Poster: ${name}`,
       fact: (what2, date) => `${what2}: reached on ${date}`,
       drawn: "The milestone is a real event in your kanban history; the model only chose the picture and its colors.",
-      source: (at) => `Source: kanban history${at ? `, read at ${at}` : ""}; poster by the LLM function “Wall art”`
+      source: (at2) => `Source: kanban history${at2 ? `, read at ${at2}` : ""}; poster by the LLM function “Wall art”`
     },
     seating: {
       open: "Seating…",
@@ -6674,7 +6674,7 @@ var en = {
     detail: "Selected trophy",
     tiers: "Tiers",
     wholeHistory: "whole history",
-    tierAt: (at, unit) => `at ${at}${unit ? ` ${unit}` : ""}`
+    tierAt: (at2, unit) => `at ${at2}${unit ? ` ${unit}` : ""}`
   },
   ux: {
     stage: {
@@ -6809,7 +6809,7 @@ var es = {
   blockedCards: (n) => n === 1 ? "1 bloqueada" : `${n} bloqueadas`,
   // un solo aviso discreto: la lectura de /live falla (los datos mostrados son de las HH:MM) y/o fuentes que la mitad agente no pudo leer
   banner: {
-    stale: (at) => `Datos de las ${at}: no se pueden actualizar.`,
+    stale: (at2) => `Datos de las ${at2}: no se pueden actualizar.`,
     partial: (list) => `Datos parciales: ${list}.`,
     more: (n) => `+${n}`,
     source: {
@@ -7477,17 +7477,17 @@ var es = {
     crons: (active, failing) => `${active} ${active === 1 ? "tarea programada activa" : "tareas programadas activas"}${failing ? `, ${failing} con fallo` : ", ninguna con fallo"}`,
     cronsNone: "Ninguna tarea programada activa.",
     cronsUnknown: "No se conocen las tareas programadas.",
-    clock: (at) => `El reloj marca ${at}, la hora de la última lectura.`,
+    clock: (at2) => `El reloj marca ${at2}, la hora de la última lectura.`,
     desk: (n) => n === 1 ? "1 decisión te espera (una tarjeta bloqueada)." : `${n} decisiones te esperan (tarjetas bloqueadas).`,
     deskNone: "Ninguna decisión te espera.",
     badgeName: (name) => `${name}: modelo distinto del predeterminado`,
     badge: (code, model, def = "") => def ? `Tarjeta ${code}: ${model} — modelo predeterminado del bot: ${def}` : `Tarjeta ${code}: ${model} — modelo predeterminado del bot desconocido`,
     badgeActual: (m) => `Modelo realmente usado: ${m}`,
     src: {
-      kanban: (slug, at) => `kanban ${slug}${at ? `, leído a las ${at}` : ""}`,
-      kanbanAll: (n, at) => `kanban, ${n} ${n === 1 ? "proyecto" : "proyectos"}${at ? `, leído a las ${at}` : ""}`,
-      gateway: (at) => `estado del gateway de Hermes${at ? `, leído a las ${at}` : ""}`,
-      crons: (at) => `tareas programadas de Hermes${at ? `, leído a las ${at}` : ""}`,
+      kanban: (slug, at2) => `kanban ${slug}${at2 ? `, leído a las ${at2}` : ""}`,
+      kanbanAll: (n, at2) => `kanban, ${n} ${n === 1 ? "proyecto" : "proyectos"}${at2 ? `, leído a las ${at2}` : ""}`,
+      gateway: (at2) => `estado del gateway de Hermes${at2 ? `, leído a las ${at2}` : ""}`,
+      crons: (at2) => `tareas programadas de Hermes${at2 ? `, leído a las ${at2}` : ""}`,
       clock: "el reloj de este dispositivo",
       noAgentHalf: "requiere la parte Agente de Officecraft, no disponible",
       card: (board, code) => `kanban ${board}, tarjeta ${code}`
@@ -7550,14 +7550,14 @@ var es = {
       where: (place) => `En la oficina: ${place}`
     },
     src: {
-      cards: (n, at) => `tarjetas kanban, ${n} ${n === 1 ? "proyecto" : "proyectos"}${at ? `, leído a las ${at}` : ""}`,
-      runs: (at) => `ejecuciones kanban${at ? `, leído a las ${at}` : ""}`,
-      events: (at) => `eventos kanban${at ? `, leído a las ${at}` : ""}`,
-      sessions: (at) => `totales de sesiones de Hermes, todos los perfiles${at ? `, leído a las ${at}` : ""}`,
-      links: (at) => `tarjetas kanban y sus enlaces${at ? `, leído a las ${at}` : ""}`,
-      crons: (at) => `tareas programadas de Hermes, historial de ejecuciones${at ? `, leído a las ${at}` : ""}`,
-      skills: (at) => `skills de los bots (fecha de modificación) y tarjetas kanban${at ? `, leído a las ${at}` : ""}`,
-      audit: (at) => `registro de acciones de la parte Agente de Officecraft${at ? `, leído a las ${at}` : ""}`
+      cards: (n, at2) => `tarjetas kanban, ${n} ${n === 1 ? "proyecto" : "proyectos"}${at2 ? `, leído a las ${at2}` : ""}`,
+      runs: (at2) => `ejecuciones kanban${at2 ? `, leído a las ${at2}` : ""}`,
+      events: (at2) => `eventos kanban${at2 ? `, leído a las ${at2}` : ""}`,
+      sessions: (at2) => `totales de sesiones de Hermes, todos los perfiles${at2 ? `, leído a las ${at2}` : ""}`,
+      links: (at2) => `tarjetas kanban y sus enlaces${at2 ? `, leído a las ${at2}` : ""}`,
+      crons: (at2) => `tareas programadas de Hermes, historial de ejecuciones${at2 ? `, leído a las ${at2}` : ""}`,
+      skills: (at2) => `skills de los bots (fecha de modificación) y tarjetas kanban${at2 ? `, leído a las ${at2}` : ""}`,
+      audit: (at2) => `registro de acciones de la parte Agente de Officecraft${at2 ? `, leído a las ${at2}` : ""}`
     },
     ach: {
       chain: { name: "Primera cadena cerrada", cond: "Un proyecto de al menos 10 tarjetas no archivadas, todas terminadas.", where: "un trofeo en la vitrina" },
@@ -7716,7 +7716,7 @@ var es = {
     testFor: (who) => `Enviar una prueba a ${who}`,
     testingFor: (who) => `Enviando una prueba a ${who}…`,
     tested: {
-      sent: (at) => `Enviado a las ${at}`,
+      sent: (at2) => `Enviado a las ${at2}`,
       wait: (s) => s > 60 ? `Espera ${Math.ceil(s / 60)} min` : `Espera ${s} s`,
       unknown_target: "Destinatario desconocido para Hermes.",
       platform_not_connected: "No conectada en Hermes.",
@@ -7764,7 +7764,7 @@ var es = {
     open: "Replay",
     openTip: "Volver a ver lo que pasó: la oficina tal como estaba en un momento pasado. Solo lectura.",
     openBusy: "Hay una acción en curso: termínala o cancélala antes de abrir el replay.",
-    banner: (at) => `Replay: ${at}`,
+    banner: (at2) => `Replay: ${at2}`,
     bannerNote: "Solo lectura: no se puede enviar ninguna acción sobre el pasado.",
     loadingPast: "Cargando el pasado…",
     retry: "Reintentar",
@@ -7789,8 +7789,8 @@ var es = {
     state: (working, waiting, silent = 0) => `${working} trabajando · ${waiting} ${waiting === 1 ? "te espera" : "te esperan"} · ${silent} en silencio`,
     stateNone: "Nadie estaba trabajando en este momento.",
     titlesNote: "Los títulos de las tarjetas son los de hoy: Hermes no guarda el historial de títulos. Una tarjeta, un proyecto o un agente eliminado no aparece en el replay.",
-    since: (slug, at) => `Proyecto ${slug}: solo hay eventos desde ${at}.`,
-    truncated: (at) => `Demasiados eventos para una sola lectura: el registro se detiene en ${at}. Hasta ahí, la oficina es correcta.`,
+    since: (slug, at2) => `Proyecto ${slug}: solo hay eventos desde ${at2}.`,
+    truncated: (at2) => `Demasiados eventos para una sola lectura: el registro se detiene en ${at2}. Hasta ahí, la oficina es correcta.`,
     partial: "Algunas fuentes no se pudieron leer: los eventos de abajo pueden estar incompletos.",
     boardsAbsent: "Todavía no existía ningún proyecto en este momento.",
     moment: {
@@ -7893,8 +7893,8 @@ var es = {
       usageNote: "Las sesiones se cuentan por su inicio; los tokens no están fechados llamada a llamada.",
       byAgent: "Ejecuciones por agente",
       agentRuns: (runs, calls) => `${runs} ${runs === 1 ? "ejecución" : "ejecuciones"}${calls == null ? " · uso desconocido" : ` · ${calls} ${isOne(calls) ? "llamada" : "llamadas"}`}`,
-      since: (slug, at) => `Proyecto ${slug}: solo hay eventos desde ${at}; el recuento puede quedarse corto.`,
-      truncated: (at) => `Demasiados eventos: solo se cuentan hasta ${at}.`
+      since: (slug, at2) => `Proyecto ${slug}: solo hay eventos desde ${at2}; el recuento puede quedarse corto.`,
+      truncated: (at2) => `Demasiados eventos: solo se cuentan hasta ${at2}.`
     }
   },
   usage: {
@@ -7981,15 +7981,15 @@ var es = {
       error: "No se pudo leer la cuota de Hermes.",
       perModel: "un modelo",
       gauge: (label, pct) => `${label}: ${pct} % usado`,
-      resets: (at) => `se reinicia ${at}`,
+      resets: (at2) => `se reinicia ${at2}`,
       resetPast: "hora de reinicio pasada, la lectura se actualizará",
       noReset: "hora de reinicio desconocida",
       none: (list) => `Hermes aún no informa de cuota para ${list} (la primera lectura de una sesión puede estar vacía). No se muestra nada: mejor eso que un 0 % falso.`,
       noRoute: "Ningún proveedor usado en el periodo expone una cuota.",
       needsUsage: "La cuota se lee para los proveedores usados: primero hay que leer el consumo.",
       some: (list) => `Sin cuota informada para: ${list}.`,
-      readAt: (at) => `Leído a las ${at}`,
-      note: (at) => `La cuota de la cuenta, no la de un agente. Leída de Hermes a las ${at}, actualizada cada 2 minutos como máximo.`
+      readAt: (at2) => `Leído a las ${at2}`,
+      note: (at2) => `La cuota de la cuenta, no la de un agente. Leída de Hermes a las ${at2}, actualizada cada 2 minutos como máximo.`
     },
     balance: {
       title: "Cuenta Nous",
@@ -8397,7 +8397,7 @@ var es = {
       spot: (name) => `Cartel: ${name}`,
       fact: (what2, date) => `${what2}: alcanzado el ${date}`,
       drawn: "El hito es un hecho real del historial de tu kanban; el modelo solo eligió la imagen y sus colores.",
-      source: (at) => `Fuente: historial del kanban${at ? `, leído a las ${at}` : ""}; cartel de la función LLM «Obras murales»`
+      source: (at2) => `Fuente: historial del kanban${at2 ? `, leído a las ${at2}` : ""}; cartel de la función LLM «Obras murales»`
     },
     seating: {
       open: "Distribución…",
@@ -8450,7 +8450,7 @@ var es = {
     detail: "Trofeo seleccionado",
     tiers: "Categorías",
     wholeHistory: "todo el historial",
-    tierAt: (at, unit) => `a ${at}${unit ? ` ${unit}` : ""}`
+    tierAt: (at2, unit) => `a ${at2}${unit ? ` ${unit}` : ""}`
   },
   ux: {
     stage: {
@@ -8586,7 +8586,7 @@ var fr = {
   blockedCards: (n) => n === 1 ? "1 bloquée" : `${n} bloquées`,
   // un seul bandeau discret : la lecture de /live échoue (les données affichées sont de HH:MM) et/ou des sources que la moitié agent n’a pas pu lire
   banner: {
-    stale: (at) => `Données de ${at} : l’actualisation échoue.`,
+    stale: (at2) => `Données de ${at2} : l’actualisation échoue.`,
     partial: (list) => `Données partielles : ${list}.`,
     more: (n) => `+${n}`,
     source: {
@@ -9254,17 +9254,17 @@ var fr = {
     crons: (active, failing) => `${active} ${active === 1 ? "tâche planifiée active" : "tâches planifiées actives"}${failing ? `, ${failing} en échec` : ", aucune en échec"}`,
     cronsNone: "Aucune tâche planifiée active.",
     cronsUnknown: "Les tâches planifiées ne sont pas connues.",
-    clock: (at) => `L’horloge indique ${at}, l’heure de la dernière lecture.`,
+    clock: (at2) => `L’horloge indique ${at2}, l’heure de la dernière lecture.`,
     desk: (n) => n === 1 ? "1 décision vous attend (une carte bloquée)." : `${n} décisions vous attendent (cartes bloquées).`,
     deskNone: "Aucune décision ne vous attend.",
     badgeName: (name) => `${name} : pas son modèle par défaut`,
     badge: (code, model, def = "") => def ? `Carte ${code} : ${model} — modèle par défaut du bot : ${def}` : `Carte ${code} : ${model} — modèle par défaut du bot inconnu`,
     badgeActual: (m) => `Modèle réellement utilisé : ${m}`,
     src: {
-      kanban: (slug, at) => `kanban ${slug}${at ? `, lu à ${at}` : ""}`,
-      kanbanAll: (n, at) => `kanban, ${n} ${n === 1 ? "projet" : "projets"}${at ? `, lu à ${at}` : ""}`,
-      gateway: (at) => `état du gateway Hermes${at ? `, lu à ${at}` : ""}`,
-      crons: (at) => `tâches planifiées Hermes${at ? `, lues à ${at}` : ""}`,
+      kanban: (slug, at2) => `kanban ${slug}${at2 ? `, lu à ${at2}` : ""}`,
+      kanbanAll: (n, at2) => `kanban, ${n} ${n === 1 ? "projet" : "projets"}${at2 ? `, lu à ${at2}` : ""}`,
+      gateway: (at2) => `état du gateway Hermes${at2 ? `, lu à ${at2}` : ""}`,
+      crons: (at2) => `tâches planifiées Hermes${at2 ? `, lues à ${at2}` : ""}`,
       clock: "l’horloge de cet appareil",
       noAgentHalf: "nécessite la partie agent d’Officecraft, indisponible",
       card: (board, code) => `kanban ${board}, carte ${code}`
@@ -9327,14 +9327,14 @@ var fr = {
       where: (place) => `Dans le bureau : ${place}`
     },
     src: {
-      cards: (n, at) => `cartes kanban, ${n} ${n === 1 ? "projet" : "projets"}${at ? `, lu à ${at}` : ""}`,
-      runs: (at) => `exécutions kanban${at ? `, lu à ${at}` : ""}`,
-      events: (at) => `événements kanban${at ? `, lu à ${at}` : ""}`,
-      sessions: (at) => `totaux de sessions Hermes, tous les profils${at ? `, lu à ${at}` : ""}`,
-      links: (at) => `cartes kanban et leurs liens${at ? `, lu à ${at}` : ""}`,
-      crons: (at) => `tâches planifiées Hermes, historique des exécutions${at ? `, lu à ${at}` : ""}`,
-      skills: (at) => `skills des bots (date de modification) et cartes kanban${at ? `, lu à ${at}` : ""}`,
-      audit: (at) => `journal des actions d’Officecraft${at ? `, lu à ${at}` : ""}`
+      cards: (n, at2) => `cartes kanban, ${n} ${n === 1 ? "projet" : "projets"}${at2 ? `, lu à ${at2}` : ""}`,
+      runs: (at2) => `exécutions kanban${at2 ? `, lu à ${at2}` : ""}`,
+      events: (at2) => `événements kanban${at2 ? `, lu à ${at2}` : ""}`,
+      sessions: (at2) => `totaux de sessions Hermes, tous les profils${at2 ? `, lu à ${at2}` : ""}`,
+      links: (at2) => `cartes kanban et leurs liens${at2 ? `, lu à ${at2}` : ""}`,
+      crons: (at2) => `tâches planifiées Hermes, historique des exécutions${at2 ? `, lu à ${at2}` : ""}`,
+      skills: (at2) => `skills des bots (date de modification) et cartes kanban${at2 ? `, lu à ${at2}` : ""}`,
+      audit: (at2) => `journal des actions d’Officecraft${at2 ? `, lu à ${at2}` : ""}`
     },
     ach: {
       chain: { name: "Première chaîne bouclée", cond: "Un projet d’au moins 10 cartes non archivées, toutes terminées.", where: "un trophée dans la vitrine" },
@@ -9493,7 +9493,7 @@ var fr = {
     testFor: (who) => `Envoyer un test à ${who}`,
     testingFor: (who) => `Envoi d'un test à ${who}…`,
     tested: {
-      sent: (at) => `Envoyé à ${at}`,
+      sent: (at2) => `Envoyé à ${at2}`,
       wait: (s) => s > 60 ? `Attendez ${Math.ceil(s / 60)} min` : `Attendez ${s} s`,
       unknown_target: "Destinataire inconnu de Hermes.",
       platform_not_connected: "Non connectée dans Hermes.",
@@ -9541,7 +9541,7 @@ var fr = {
     open: "Replay",
     openTip: "Revoir ce qui s’est passé : le bureau tel qu’il était à un instant donné. Lecture seule.",
     openBusy: "Une action est en cours : terminez-la ou annulez-la avant d’ouvrir le replay.",
-    banner: (at) => `Replay : ${at}`,
+    banner: (at2) => `Replay : ${at2}`,
     bannerNote: "Lecture seule : aucune action n’est possible sur le passé.",
     loadingPast: "Chargement du passé…",
     retry: "Réessayer",
@@ -9566,8 +9566,8 @@ var fr = {
     state: (working, waiting, silent = 0) => `${working} au travail · ${waiting} ${waiting === 1 ? "vous attend" : "vous attendent"} · ${silent} silencieux`,
     stateNone: "Personne n’était au travail à cet instant.",
     titlesNote: "Les titres de cartes sont ceux d’aujourd’hui : Hermes ne conserve pas l’historique des titres. Une carte, un projet ou un agent supprimé n’apparaît pas dans le replay.",
-    since: (slug, at) => `Projet ${slug} : événements disponibles seulement depuis ${at}.`,
-    truncated: (at) => `Trop d’événements à charger : le journal s’arrête à ${at}. Le bureau est exact jusque-là.`,
+    since: (slug, at2) => `Projet ${slug} : événements disponibles seulement depuis ${at2}.`,
+    truncated: (at2) => `Trop d’événements à charger : le journal s’arrête à ${at2}. Le bureau est exact jusque-là.`,
     partial: "Certaines sources n’ont pas pu être lues : les événements ci-dessous peuvent être incomplets.",
     boardsAbsent: "Aucun projet n’existait encore à cet instant.",
     moment: {
@@ -9670,8 +9670,8 @@ var fr = {
       usageNote: "Les sessions sont comptées à leur démarrage ; les jetons ne sont pas datés appel par appel.",
       byAgent: "Exécutions par agent",
       agentRuns: (runs, calls) => `${runs} exécution${runs === 1 ? "" : "s"}${calls == null ? " · consommation inconnue" : ` · ${calls} ${isOne(calls) ? "appel" : "appels"}`}`,
-      since: (slug, at) => `Projet ${slug} : événements disponibles seulement depuis ${at}, le décompte peut être incomplet.`,
-      truncated: (at) => `Trop d’événements : comptés jusqu’à ${at} seulement.`
+      since: (slug, at2) => `Projet ${slug} : événements disponibles seulement depuis ${at2}, le décompte peut être incomplet.`,
+      truncated: (at2) => `Trop d’événements : comptés jusqu’à ${at2} seulement.`
     }
   },
   usage: {
@@ -9758,15 +9758,15 @@ var fr = {
       error: "Le quota n’a pas pu être lu auprès de Hermes.",
       perModel: "un modèle",
       gauge: (label, pct) => `${label} : ${pct} % utilisés`,
-      resets: (at) => `se réinitialise ${at}`,
+      resets: (at2) => `se réinitialise ${at2}`,
       resetPast: "heure de réinitialisation passée, la lecture va se mettre à jour",
       noReset: "heure de réinitialisation inconnue",
       none: (list) => `Hermes n’indique pas encore de quota pour ${list} (la première lecture d’une session peut être vide). Rien n’est affiché plutôt que 0 %.`,
       noRoute: "Aucun fournisseur utilisé sur la période n’expose de quota.",
       needsUsage: "Le quota se lit pour les fournisseurs utilisés : la consommation doit d’abord être lue.",
       some: (list) => `Pas de quota indiqué pour : ${list}.`,
-      readAt: (at) => `Lu à ${at}`,
-      note: (at) => `Le quota du compte, pas celui d’un agent. Lu auprès de Hermes à ${at}, actualisé toutes les 2 minutes au plus.`
+      readAt: (at2) => `Lu à ${at2}`,
+      note: (at2) => `Le quota du compte, pas celui d’un agent. Lu auprès de Hermes à ${at2}, actualisé toutes les 2 minutes au plus.`
     },
     balance: {
       title: "Compte Nous",
@@ -10174,7 +10174,7 @@ var fr = {
       spot: (name) => `Affiche : ${name}`,
       fact: (what2, date) => `${what2} : atteint le ${date}`,
       drawn: "Le jalon est un fait réel de l’historique de votre kanban ; le modèle n’a choisi que l’image et ses couleurs.",
-      source: (at) => `Source : historique du kanban${at ? `, lu à ${at}` : ""} ; affiche de la fonction LLM « Œuvres murales »`
+      source: (at2) => `Source : historique du kanban${at2 ? `, lu à ${at2}` : ""} ; affiche de la fonction LLM « Œuvres murales »`
     },
     seating: {
       open: "Agencement…",
@@ -10227,7 +10227,7 @@ var fr = {
     detail: "Trophée sélectionné",
     tiers: "Paliers",
     wholeHistory: "tout l’historique",
-    tierAt: (at, unit) => `à ${at}${unit ? ` ${unit}` : ""}`
+    tierAt: (at2, unit) => `à ${at2}${unit ? ` ${unit}` : ""}`
   },
   ux: {
     stage: {
@@ -10519,8 +10519,8 @@ function smooth(ctx) {
           if (!top || r.len > top.len || r.len === top.len && r.at < top.at) top = r;
         }
         const len = (top ? top.len : 0) + 1;
-        const at = Math.max(t.completedMs, top ? top.at : 0);
-        res = { len, at, d: len === goal ? at : len > goal ? top.d : null };
+        const at2 = Math.max(t.completedMs, top ? top.at : 0);
+        res = { len, at: at2, d: len === goal ? at2 : len > goal ? top.d : null };
         seen.delete(id);
       }
       memo2.set(id, res);
@@ -10547,8 +10547,8 @@ function architect(ctx) {
     const all = done2.length === g.tasks.length && g.tasks.length >= goal;
     value = Math.max(value, all ? g.tasks.length : Math.min(done2.length, goal - 1));
     if (all) {
-      const at = maxCompleted(done2);
-      if (!hit || at < hit.at) hit = { at, board: g.board, n: g.tasks.length };
+      const at2 = maxCompleted(done2);
+      if (!hit || at2 < hit.at) hit = { at: at2, board: g.board, n: g.tasks.length };
     }
   }
   return { value, ms: hit?.at, fact: ["game.fact.architect", hit?.board, hit?.n] };
@@ -10594,8 +10594,8 @@ function wide(ctx) {
   for (const m of perDay.values()) {
     value = Math.max(value, m.size);
     if (m.size >= goal) {
-      const at = [...m.values()].sort(by2)[goal - 1];
-      if (hit == null || at < hit) hit = at;
+      const at2 = [...m.values()].sort(by2)[goal - 1];
+      if (hit == null || at2 < hit) hit = at2;
     }
   }
   return { value, ms: hit, fact: ["game.fact.wide", goal] };
@@ -10667,8 +10667,8 @@ function iron(ctx) {
     const { best, hit: day } = dayRun(days, goal);
     value = Math.max(value, best);
     if (day != null) {
-      const at = m.get(day).last;
-      if (!hit || at < hit.at) hit = { at, board };
+      const at2 = m.get(day).last;
+      if (!hit || at2 < hit.at) hit = { at: at2, board };
     }
   }
   return { value: hit ? value : Math.min(value, goal - 1), ms: hit?.at, fact: ["game.fact.iron", hit?.board, goal] };
@@ -10700,7 +10700,7 @@ function present(ctx) {
 function noqueue(ctx) {
   const bad = /* @__PURE__ */ new Set();
   const since = /* @__PURE__ */ new Map();
-  const over = (b, e) => {
+  const over2 = (b, e) => {
     if (e - b <= RULES_V2.noqueueMs) return;
     for (let d = dayNo(b + RULES_V2.noqueueMs), end = dayNo(e), n = 0; d <= end && n < 800; d++, n++) bad.add(d);
   };
@@ -10709,11 +10709,11 @@ function noqueue(ctx) {
     if (e.kind === "blocked") {
       if (!since.has(k)) since.set(k, e.ms);
     } else if ((e.kind === "unblocked" || e.kind === "completed") && since.has(k)) {
-      over(since.get(k), e.ms);
+      over2(since.get(k), e.ms);
       since.delete(k);
     }
   }
-  for (const b of ctx.boards) for (const t of liveTasks(b)) if (t.status === "blocked" && since.has(cardKey2(b.slug, t.id))) over(since.get(cardKey2(b.slug, t.id)), ctx.now);
+  for (const b of ctx.boards) for (const t of liveTasks(b)) if (t.status === "blocked" && since.has(cardKey2(b.slug, t.id))) over2(since.get(cardKey2(b.slug, t.id)), ctx.now);
   const active = /* @__PURE__ */ new Set([...ctx.events.map((e) => dayNo(e.ms)), ...ctx.runs.map((r) => dayNo(r.endedMs))]);
   const clean = new Set([...active].filter((d) => !bad.has(d) && d < ctx.today));
   const { best, hit } = dayRun(clean, RULES_V2.noqueueDays);
@@ -10763,7 +10763,7 @@ function swiss(ctx) {
   let value = 0;
   let hit = null;
   for (const j of ctx.hist.crons) {
-    const list = (j.runs || []).map(([at, ok]) => ({ ok: ok === 1, ms: at }));
+    const list = (j.runs || []).map(([at2, ok]) => ({ ok: ok === 1, ms: at2 }));
     const { best, hit: ms2 } = streakOf(list, goal);
     value = Math.max(value, best);
     if (ms2 != null && (!hit || ms2 < hit.at)) hit = { at: ms2, name: j.name };
@@ -10900,7 +10900,7 @@ function finishRecord(def, res) {
   const levels = def.tiers && def.tiers.length ? def.tiers : [[null, def.goal]];
   const value = res.unavailable ? 0 : Math.max(0, Number(res.value) || 0);
   const dates = Array.isArray(res.ms) ? res.ms : [res.ms];
-  const tiers = levels.map(([tier, at], i) => ({ tier, at, unlocked: !res.unavailable && value >= at, ms: finite2(dates[i]) ? dates[i] : null }));
+  const tiers = levels.map(([tier, at2], i) => ({ tier, at: at2, unlocked: !res.unavailable && value >= at2, ms: finite2(dates[i]) ? dates[i] : null }));
   const reached = tiers.filter((t) => t.unlocked);
   const unlocked = reached.length > 0;
   const next = tiers.find((t) => !t.unlocked) || null;
@@ -11136,8 +11136,8 @@ function computeGame(history, office, nowMs, prefs = {}, extraDefs = []) {
     const done2 = live.filter((t) => t.status === "done");
     if (live.length >= RULES.chainCards && done2.length === live.length) {
       const stamps = done2.map((t) => t.completedMs).filter(finite3);
-      const at = stamps.length ? Math.max(...stamps) : null;
-      if (!chain || at != null && (chain.at == null || at < chain.at)) chain = { board: b.slug, at, n: live.length };
+      const at2 = stamps.length ? Math.max(...stamps) : null;
+      if (!chain || at2 != null && (chain.at == null || at2 < chain.at)) chain = { board: b.slug, at: at2, n: live.length };
     }
     chainBest = Math.max(chainBest, live.length >= RULES.chainCards ? Math.floor(RULES.chainCards * done2.length / live.length) : Math.min(done2.length, live.length));
   }
@@ -11151,9 +11151,9 @@ function computeGame(history, office, nowMs, prefs = {}, extraDefs = []) {
     centBest = Math.max(centBest, stamps.length);
     if (stamps.length >= RULES.centurionCards) {
       centurions.push(b.slug);
-      const at = stamps[RULES.centurionCards - 1];
-      if (centAt == null || at < centAt) {
-        centAt = at;
+      const at2 = stamps[RULES.centurionCards - 1];
+      if (centAt == null || at2 < centAt) {
+        centAt = at2;
         centBoard = b.slug;
       }
     }
@@ -11163,7 +11163,7 @@ function computeGame(history, office, nowMs, prefs = {}, extraDefs = []) {
   let longest = 0;
   let zeroAt = null;
   let lastFailMs = null;
-  const zeroLevels = LEGACY.zero.tiers.map(([, at]) => at);
+  const zeroLevels = LEGACY.zero.tiers.map(([, at2]) => at2);
   const zeroDates = {};
   for (const r of runs) {
     if (r.outcome === "completed") {
@@ -11176,7 +11176,7 @@ function computeGame(history, office, nowMs, prefs = {}, extraDefs = []) {
       lastFailMs = r.endedMs;
     }
   }
-  const zeroTiers = tierFields("zero", longest, zeroLevels.map((at) => zeroDates[at]));
+  const zeroTiers = tierFields("zero", longest, zeroLevels.map((at2) => zeroDates[at2]));
   add("zero", zeroAt, [Math.min(longest, zeroAt != null ? RULES.zeroRuns : RULES.zeroRuns - 1), RULES.zeroRuns], ["game.fact.zero", [...zeroTiers.tiers].reverse().find((t) => t.unlocked)?.at ?? RULES.zeroRuns], ["game.near"], { unlocked: zeroAt != null, extra: zeroTiers });
   const blockedAt = /* @__PURE__ */ new Map();
   let quick = null;
@@ -11345,8 +11345,8 @@ var clock2 = (ms2, lang4) => {
   }
 };
 function trophyTip(ach, ctx = {}) {
-  const at = clock2(ctx.readMs, ctx.lang);
-  const src = ach.source === "cards" || ach.source === "boards" ? ["game.src.cards", ctx.boards ?? 0, at] : [`game.src.${ach.source}`, at];
+  const at2 = clock2(ctx.readMs, ctx.lang);
+  const src = ach.source === "cards" || ach.source === "boards" ? ["game.src.cards", ctx.boards ?? 0, at2] : [`game.src.${ach.source}`, at2];
   if (ach.hidden && !ach.unlocked) return { name: ["game.hidden.name"], fact: ["game.hidden.cond"], when: ["game.hidden.when"], where: null, source: null, tier: null, hidden: true };
   let when;
   if (ach.unavailable) when = ["game.unavailable"];
@@ -11811,8 +11811,8 @@ function manyFacts(cards, nowMs) {
   return { more: cards.length - 1, cards: cards.slice(0, NAMED_MAX).map((c) => ({ ref: refOf(c), span: span2(c) })), cardsMore: Math.max(0, cards.length - NAMED_MAX) };
 }
 function quietFacts(cards, state2) {
-  const quiet2 = quietCards(cards, state2);
-  return quiet2.length ? { quiet: quiet2.slice(0, NAMED_MAX).map((c) => ({ ref: refOf(c), span: formatSpan(c.silentMs) })), quietMore: Math.max(0, quiet2.length - NAMED_MAX) } : {};
+  const quiet3 = quietCards(cards, state2);
+  return quiet3.length ? { quiet: quiet3.slice(0, NAMED_MAX).map((c) => ({ ref: refOf(c), span: formatSpan(c.silentMs) })), quietMore: Math.max(0, quiet3.length - NAMED_MAX) } : {};
 }
 var waitSign = (agent) => Boolean(agent) && agent.state !== "waiting" && Array.isArray(agent.blocked) && agent.blocked.length > 0;
 function taskTag(agent, nowMs) {
@@ -11832,8 +11832,8 @@ function taskTag(agent, nowMs) {
     const blocked = agent.blocked || [];
     return { kind: "waiting", ref: codeRef(blocked[0]?.title), n: blocked.length, ...quietFacts(cards, "waiting") };
   }
-  const quiet2 = quietFacts(cards, agent.state);
-  return quiet2.quiet ? { kind: "quiet", ...quiet2 } : null;
+  const quiet3 = quietFacts(cards, agent.state);
+  return quiet3.quiet ? { kind: "quiet", ...quiet3 } : null;
 }
 var PROGRESS_FULL_MS = 30 * 6e4;
 function cardProgress(agent, nowMs) {
@@ -12182,13 +12182,13 @@ async function verifyRecruit(ctx, order2, answer, auditOn, request = safeRequest
     await wait(MODEL_READ_GAP_MS);
     read2 = await reread();
   }
-  const present2 = read2.listed === null ? null : shows(read2);
+  const present3 = read2.listed === null ? null : shows(read2);
   let result = null;
   let reason = null;
-  if (answer.ok && present2 === true) {
+  if (answer.ok && present3 === true) {
     result = "done";
     reason = follow ? "model_applied" : null;
-  } else if (answer.ok && present2 === false) {
+  } else if (answer.ok && present3 === false) {
     result = "failed";
     reason = follow ? "model_not_read" : "not_listed";
   } else if (!answer.ok) {
@@ -12197,7 +12197,7 @@ async function verifyRecruit(ctx, order2, answer, auditOn, request = safeRequest
   }
   let audited = answer.audited;
   if (auditOn && result) audited = await audit2(ctx, recruitAuditBody(order2, { result, reason }));
-  return { present: answer.ok ? present2 : null, audited };
+  return { present: answer.ok ? present3 : null, audited };
 }
 async function sendRevise(order2, request = safeRequest) {
   const res = await runRevise(order2.code, order2.description, request);
@@ -12210,11 +12210,11 @@ async function verifyRevise(ctx, order2, answer, auditOn, request = safeRequest,
     await wait(MODEL_READ_GAP_MS);
     read2 = await readDescriptionOf(order2.code, request);
   }
-  const present2 = answer.ok ? read2.listed === null ? null : read2.listed && read2.description === want : null;
+  const present3 = answer.ok ? read2.listed === null ? null : read2.listed && read2.description === want : null;
   let result = null;
   let reason = null;
-  if (answer.ok && present2 === true) result = "done";
-  else if (answer.ok && present2 === false) {
+  if (answer.ok && present3 === true) result = "done";
+  else if (answer.ok && present3 === false) {
     result = "failed";
     reason = "not_applied";
   } else if (!answer.ok) {
@@ -12226,7 +12226,7 @@ async function verifyRevise(ctx, order2, answer, auditOn, request = safeRequest,
   }
   let audited = answer.audited;
   if (auditOn && result) audited = await audit2(ctx, reviseAuditBody(order2, { result, reason, length: want.length }));
-  return { present: present2, audited };
+  return { present: present3, audited };
 }
 async function audit2(ctx, body) {
   try {
@@ -12531,11 +12531,11 @@ function clockText(ms2, lang4 = "en") {
     return "";
   }
 }
-function kanbanSource(office, slug, at) {
-  return slug ? ["tip.src.kanban", slug, at] : ["tip.src.kanbanAll", (office?.boards || []).length, at];
+function kanbanSource(office, slug, at2) {
+  return slug ? ["tip.src.kanban", slug, at2] : ["tip.src.kanbanAll", (office?.boards || []).length, at2];
 }
 function tipOf(spot, office, ctx = {}) {
-  const at = clockText(ctx.readMs, ctx.lang);
+  const at2 = clockText(ctx.readMs, ctx.lang);
   const ops = office?.ops ?? null;
   const noHalf = ["tip.src.noAgentHalf"];
   switch (spot?.kind) {
@@ -12544,13 +12544,13 @@ function tipOf(spot, office, ctx = {}) {
       return {
         name: ["spot.board", spot.board],
         fact: ["tip.board", b?.done ?? 0, b?.total ?? 0, b?.blocked.length ?? 0],
-        source: kanbanSource(office, spot.board, at)
+        source: kanbanSource(office, spot.board, at2)
       };
     }
     case "gateway": {
       const state2 = ops?.gateway?.state;
       const key = isGatewayKnown(state2) ? state2 : "unknown";
-      return { name: ["spot.gateway"], fact: [`tip.gateway.${key}`], source: ops ? ["tip.src.gateway", at] : noHalf };
+      return { name: ["spot.gateway"], fact: [`tip.gateway.${key}`], source: ops ? ["tip.src.gateway", at2] : noHalf };
     }
     case "mail": {
       const platforms = ops?.gateway?.platforms || [];
@@ -12560,7 +12560,7 @@ function tipOf(spot, office, ctx = {}) {
         name: ["spot.mail"],
         fact: ops ? platforms.length ? ["tip.mail", platforms.length, ok, platforms.length - ok] : ["tip.mailNone"] : ["tip.mailUnknown"],
         extra: attention ? ["tip.mailAttention", attention] : null,
-        source: ops ? ["tip.src.gateway", at] : noHalf
+        source: ops ? ["tip.src.gateway", at2] : noHalf
       };
     }
     case "crons": {
@@ -12569,17 +12569,17 @@ function tipOf(spot, office, ctx = {}) {
       return {
         name: ["spot.crons"],
         fact: ops ? active.length ? ["tip.crons", active.length, crons.filter((c) => c.failing).length] : ["tip.cronsNone"] : ["tip.cronsUnknown"],
-        source: ops ? ["tip.src.crons", at] : noHalf
+        source: ops ? ["tip.src.crons", at2] : noHalf
       };
     }
     case "clock":
-      return { name: ["spot.clock"], fact: ["tip.clock", at], source: ["tip.src.clock"] };
+      return { name: ["spot.clock"], fact: ["tip.clock", at2], source: ["tip.src.clock"] };
     case "desk": {
       const n = (office?.boards || []).reduce((s, b) => s + b.blocked.length, 0);
       return {
         name: ["spot.desk"],
         fact: n ? ["tip.desk", n] : ["tip.deskNone"],
-        source: office?.mode === "full" ? kanbanSource(office, null, at) : noHalf
+        source: office?.mode === "full" ? kanbanSource(office, null, at2) : noHalf
       };
     }
     default:
@@ -14019,8 +14019,13 @@ var STAND = 6;
 var CELL = 0.5;
 var BLOCK_MS = 105e3;
 var EPOCH_MS = 12e5;
-var TURN_FROM = 15e3;
-var TURN_SPAN = 75e3;
+var TICK_MS = 1e3;
+var OUT_FROM = 8e3;
+var OUT_SPAN = 3e4;
+var OUT_LATEST = 45e3;
+var STAY_MIN = 15e3;
+var STAY_SPAN = 2e4;
+var BACK_LATEST = 75e3;
 var SPEED = 2.4;
 var WALK_MAX_S = 6.5;
 var CLEAR = 0.45;
@@ -14102,6 +14107,19 @@ var cellOf = (g, x, y) => Math.min(g.ny - 1, Math.max(0, Math.floor(y / CELL))) 
 var cellX = (g, c) => (c % g.nx + 0.5) * CELL;
 var cellY = (g, c) => (Math.floor(c / g.nx) + 0.5) * CELL;
 function accessOf(g, x, y, hard = null) {
+  if (!hard) {
+    const key = `${x}|${y}`;
+    const memo2 = g.accessAt || (g.accessAt = /* @__PURE__ */ new Map());
+    let c = memo2.get(key);
+    if (c === void 0) {
+      c = accessNear(g, x, y, null);
+      memo2.set(key, c);
+    }
+    return c;
+  }
+  return accessNear(g, x, y, hard);
+}
+function accessNear(g, x, y, hard) {
   const ci = Math.floor(x / CELL);
   const cj = Math.floor(y / CELL);
   let best = -1;
@@ -14156,8 +14174,10 @@ function findPath(g, from, to, dyn = null) {
   const soft = dyn?.soft;
   if (hard && (hard.has(to) || hard.has(from))) return null;
   const N = g.nx * g.ny;
-  const cost = new Float32Array(N).fill(Infinity);
-  const back = new Int32Array(N).fill(-1);
+  const sc = g.scratch || (g.scratch = { cost: new Float32Array(N), back: new Int32Array(N), seen: new Int32Array(N), stamp: 0 });
+  const { cost, back, seen } = sc;
+  const stamp = ++sc.stamp;
+  const at2 = (c) => seen[c] === stamp ? cost[c] : Infinity;
   const tx = to % g.nx;
   const ty = Math.floor(to / g.nx);
   const hf = (c) => {
@@ -14166,7 +14186,9 @@ function findPath(g, from, to, dyn = null) {
     return Math.max(dx, dy) + 0.4142 * Math.min(dx, dy);
   };
   const open = [];
+  seen[from] = stamp;
   cost[from] = 0;
+  back[from] = -1;
   push(open, hf(from), from);
   const free = (i, j) => i >= 0 && j >= 0 && i < g.nx && j < g.ny && !g.blocked[j * g.nx + i] && !(hard && hard.has(j * g.nx + i));
   while (open.length) {
@@ -14182,8 +14204,9 @@ function findPath(g, from, to, dyn = null) {
         if (!free(i, j)) continue;
         if (di && dj && !(free(ci + di, cj) && free(ci, cj + dj))) continue;
         const n = j * g.nx + i;
-        const k = cost[c] + (di && dj ? 1.4142 : 1) + (soft && soft.has(n) ? 2 : 0);
-        if (k < cost[n] - 1e-9) {
+        const k = cost[c] + (di && dj ? 1.4142 : 1) + (soft ? soft.get ? soft.get(n) || 0 : soft.has(n) ? 2 : 0 : 0);
+        if (k < at2(n) - 1e-9) {
+          seen[n] = stamp;
           cost[n] = k;
           back[n] = c;
           push(open, k + hf(n), n);
@@ -14191,13 +14214,19 @@ function findPath(g, from, to, dyn = null) {
       }
     }
   }
-  if (back[to] < 0 && from !== to) return null;
+  if (seen[to] !== stamp && from !== to) return null;
   const out = [to];
   for (let c = to; c !== from; c = back[c]) out.push(back[c]);
   return out.reverse();
 }
-function sees(g, hard, x0, y0, x1, y1) {
+function sees(g, hard, x0, y0, x1, y1, keep = null) {
   const len = Math.hypot(x1 - x0, y1 - y0);
+  if (keep) {
+    for (const o of keep) {
+      const t = len ? Math.min(1, Math.max(0, ((o[0] - x0) * (x1 - x0) + (o[1] - y0) * (y1 - y0)) / (len * len))) : 0;
+      if (Math.hypot(x0 + (x1 - x0) * t - o[0], y0 + (y1 - y0) * t - o[1]) < CLEAR) return false;
+    }
+  }
   const n = Math.max(1, Math.ceil(len / 0.1));
   const nx = len ? (y1 - y0) / len : 0;
   const ny = len ? (x0 - x1) / len : 0;
@@ -14221,7 +14250,7 @@ function routeOf2(g, a, b, dyn = null) {
   let i = 0;
   while (i < pts.length - 1) {
     let j = pts.length - 1;
-    while (j > i + 1 && !sees(g, dyn?.hard, pts[i][0], pts[i][1], pts[j][0], pts[j][1])) j--;
+    while (j > i + 1 && !sees(g, dyn?.hard, pts[i][0], pts[i][1], pts[j][0], pts[j][1], dyn?.keep)) j--;
     keep.push(pts[j]);
     i = j;
   }
@@ -14259,25 +14288,76 @@ function cellsOf(g, pts) {
   return out;
 }
 var spotPoint = (sp) => ({ x: sp.x, y: sp.y, z: sp.z, facing: sp.facing, seat: sp.seat });
-function wanderStep(agents, layout2, nowMs, prev, opt = {}) {
-  const night = !!opt.night;
-  const lounge = layout2.lounge;
-  const spots = lounge.spots || [];
-  const bots = /* @__PURE__ */ new Map();
-  const next = /* @__PURE__ */ new Map();
-  const walkers = [];
-  if (!lounge.blocks || !spots.length) return { bots, walkers, prev: { bots: next }, key: "" };
-  const g = gridOf(layout2, opt.season || null);
-  const spotBy = new Map(spots.map((s) => [s.id, s]));
-  const homeOf = new Map(lounge.seats.map((s) => [s.agent.name, s.spot]));
+var byName2 = (p, q) => p.name < q.name ? -1 : p.name > q.name ? 1 : 0;
+var at = (w, nowMs) => alongRoute(w, Math.min(w.len, Math.max(0, nowMs - w.start) / 1e3 * w.speed));
+var over = (w, nowMs) => nowMs - w.start >= w.len / w.speed * 1e3;
+var AROUND = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]];
+function contextOf(agents, layout2, season) {
+  const spots = layout2.lounge.spots || [];
   const deskOf = /* @__PURE__ */ new Map();
   for (const p of layout2.pods) for (const s of p.seats) if (s.owner) deskOf.set(s.owner.name, { x: s.x, y: s.y, row: s.row, here: Boolean(s.agent) });
-  const still = Boolean(opt.still) || !prev;
-  const before = prev?.bots || /* @__PURE__ */ new Map();
-  const list = [...agents].sort((p, q) => p.name < q.name ? -1 : p.name > q.name ? 1 : 0);
+  return {
+    spots,
+    g: gridOf(layout2, season),
+    spotBy: new Map(spots.map((s) => [s.id, s])),
+    homeOf: new Map(layout2.lounge.seats.map((s) => [s.agent.name, s.spot])),
+    // the place of each bot that is in the room by the rule of presence
+    deskOf,
+    list: [...agents].sort(byName2)
+  };
+}
+function placeAll(ctx, nowMs, night, { still = false, canonical = false } = {}) {
+  const { spotBy, homeOf, deskOf, list } = ctx;
   const j = Math.floor(nowMs / BLOCK_MS);
   const ep = Math.floor(nowMs / EPOCH_MS);
+  const out = /* @__PURE__ */ new Map();
+  for (const a of list) {
+    const home = homeOf.get(a.name);
+    if (home) out.set(a.name, { at: "lounge", spot: home, block: canonical ? j - 1 : j, act: restPose(a, spotBy.get(home), night, still ? 0 : ep), nightOf: night, ep });
+    else if (deskOf.get(a.name)?.here) out.set(a.name, { at: "desk", spot: null, block: j });
+  }
+  return out;
+}
+function quiet2(ctx, before, nowMs, night, j, ep) {
+  const { spotBy, homeOf, deskOf, list } = ctx;
+  for (const a of list) {
+    const home = homeOf.get(a.name);
+    const desk = deskOf.get(a.name);
+    if (!home && !(desk && desk.here)) continue;
+    const b = before.get(a.name);
+    if (!b) return false;
+    if (b.walk) {
+      if (over(b.walk, nowMs) || b.walk.kind === "seat" || b.walk.to === "desk" !== !home) return false;
+      continue;
+    }
+    if (!home) {
+      if (b.at !== "desk") return false;
+      continue;
+    }
+    if (b.at !== "lounge" || !b.spot || !spotBy.has(b.spot) || b.nightOf !== night || b.ep !== ep) return false;
+    if (b.spot !== home) {
+      if (!b.away || nowMs >= b.until) return false;
+      continue;
+    }
+    if (!LIVELY.has(a.state)) {
+      if (b.act) return false;
+      continue;
+    }
+    if (j > b.block) {
+      if (nowMs > j * BLOCK_MS + OUT_LATEST) return false;
+      if (nowMs >= j * BLOCK_MS + OUT_FROM + hash(`${a.name}|turn|${j}`) % OUT_SPAN && nowMs >= (b.retry || 0)) return false;
+    }
+  }
+  return true;
+}
+function advance(ctx, before, nowMs, night) {
+  const { g, spots, spotBy, homeOf, deskOf, list } = ctx;
+  const j = Math.floor(nowMs / BLOCK_MS);
+  const ep = Math.floor(nowMs / EPOCH_MS);
+  if (quiet2(ctx, before, nowMs, night, j, ep)) return before;
+  const next = /* @__PURE__ */ new Map();
   const occ = /* @__PURE__ */ new Map();
+  const held2 = /* @__PURE__ */ new Set();
   const hardBy = /* @__PURE__ */ new Map();
   const soft = /* @__PURE__ */ new Set();
   const reserved = /* @__PURE__ */ new Map();
@@ -14289,74 +14369,88 @@ function wanderStep(agents, layout2, nowMs, prev, opt = {}) {
     if (c < 0) return;
     if (!hardBy.has(c)) hardBy.set(c, /* @__PURE__ */ new Set());
     hardBy.get(c).add(name);
-    for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]]) soft.add(c + dj * g.nx + di);
+    for (const [di, dj] of AROUND) soft.add(c + dj * g.nx + di);
   };
-  if (!still) {
-    for (const a of list) {
-      const b = before.get(a.name);
-      if (!b) continue;
-      if (b.walk) {
-        claim(a.name, b.walk.to !== "desk" ? b.walk.to : null);
-        reserved.set(a.name, b.walk.cells);
-      } else if (b.at === "lounge" && b.spot) {
-        claim(a.name, b.spot);
-        const sp = spotBy.get(b.spot);
-        if (sp) block(a.name, sp.x, sp.y);
-      }
-    }
+  for (const a of list) {
+    const b = before.get(a.name);
+    if (!b || b.walk || b.at !== "lounge" || !b.spot) continue;
+    claim(a.name, b.spot);
+    const sp = spotBy.get(b.spot);
+    if (sp) block(a.name, sp.x, sp.y);
+    if (b.away) held2.add(homeOf.get(a.name));
   }
-  const dynFor = (name, wide2 = false) => {
-    const h = /* @__PURE__ */ new Set();
-    for (const [c, who] of hardBy) {
-      if (wide2 === null || who.size <= (who.has(name) ? 1 : 0)) continue;
-      h.add(c);
-      if (wide2) for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]]) h.add(c + dj * g.nx + di);
-    }
-    for (const [n, cells] of reserved) {
-      if (n === name) continue;
-      for (const c of cells) {
+  for (const a of list) {
+    const b = before.get(a.name);
+    if (!b?.walk) continue;
+    claim(a.name, b.walk.to !== "desk" ? b.walk.to : null);
+    reserved.set(a.name, b.walk.cells);
+    if (b.walk.kind === "out") held2.add(homeOf.get(a.name));
+  }
+  const resting = [];
+  for (const [n, b] of before) {
+    const sp = spotBy.get(b.walk ? b.walk.to : b.at === "lounge" ? b.spot : null);
+    if (sp && occ.get(sp.id) === n) resting.push({ name: n, x: sp.x, y: sp.y });
+  }
+  for (const a of list) {
+    const b = before.get(a.name);
+    const h = spotBy.get(homeOf.get(a.name));
+    if (h && b && (b.away || b.walk?.kind === "out")) resting.push({ name: a.name, x: h.x, y: h.y });
+  }
+  const recall = /* @__PURE__ */ new Set();
+  const hardSets = /* @__PURE__ */ new Map();
+  const dynFor = (name, mode, dest) => {
+    const memo2 = `${name}|${mode}`;
+    let m = hardSets.get(memo2);
+    if (!m) {
+      const h = /* @__PURE__ */ new Set();
+      const wide2 = mode === "wide" || mode === "room";
+      const s = wide2 ? new Map(Array.from(soft, (c) => [c, 2])) : soft;
+      const near = (c, around, w) => {
+        for (const [di, dj] of around) {
+          const n = c + dj * g.nx + di;
+          if (!h.has(n)) s.set(n, Math.max(s.get(n) || 0, w));
+        }
+      };
+      for (const [c, who] of hardBy) {
+        if (mode === "walkers" || who.has(name)) continue;
         h.add(c);
-        if (wide2) for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) h.add(c + dj * g.nx + di);
+        if (wide2) near(c, AROUND, 8);
       }
+      if (mode !== "bots" && mode !== "room") {
+        for (const [n, cells] of reserved) {
+          if (n === name) continue;
+          for (const c of cells) {
+            h.add(c);
+            if (mode === "wide") near(c, AROUND.slice(0, 4), 8);
+          }
+        }
+      }
+      m = { hard: h, soft: s };
+      hardSets.set(memo2, m);
     }
-    return { hard: h, soft };
+    return { hard: m.hard, soft: m.soft, keep: othersOf(name, dest).map((o) => [o.x, o.y]) };
   };
-  const finish = (a, b, extra = {}) => {
-    const out = { ...b, ...extra };
-    next.set(a.name, out);
-    return out;
-  };
-  const posOf = (a, b) => {
-    if (b.walk) {
-      const w = b.walk;
-      const t = Math.max(0, nowMs - w.start);
-      const d = Math.min(w.len, t / 1e3 * w.speed);
-      const p = alongRoute(w, d);
-      const moving = Math.hypot(p.dx, p.dy) > 1e-6;
-      const facing = moving && Math.abs(p.dx + p.dy) > 1e-6 ? p.dx + p.dy > 0 ? "front" : "back" : b.face || "front";
-      return { name: a.name, at: b.at, spot: null, x: p.x, y: p.y, z: SEAT_Z, facing, seat: "stand", pose: "walk", sleeping: false, walking: true, step: Math.floor(d * 2.2) % 4, to: w.to, face: facing };
+  const othersOf = (name, dest) => resting.filter((o) => o.name !== name && !(dest && Math.hypot(o.x - dest[0], o.y - dest[1]) < 0.05));
+  const clearOfBots = (name, route, dest) => {
+    let x0 = Infinity;
+    let y0 = Infinity;
+    let x1 = -Infinity;
+    let y1 = -Infinity;
+    for (const [x, y] of route) {
+      x0 = Math.min(x0, x);
+      y0 = Math.min(y0, y);
+      x1 = Math.max(x1, x);
+      y1 = Math.max(y1, y);
     }
-    if (b.at === "desk") {
-      const d = deskOf.get(a.name);
-      return { name: a.name, at: "desk", spot: null, x: d ? d.x : 0, y: d ? d.y : 0, z: SEAT_Z, facing: d && d.row ? "back" : "front", seat: "sit", pose: null, sleeping: false, walking: false, step: 0 };
-    }
-    const sp = spotBy.get(b.spot) || spots[0];
-    return { name: a.name, at: "lounge", spot: sp.id, ...spotPoint(sp), pose: b.act || null, sleeping: SLEEPING.has(b.act), walking: false, step: 0 };
-  };
-  const clearOfBots = (name, route) => {
-    const others = [];
-    for (const [n, b] of before) {
-      if (n === name || b.walk || b.at !== "lounge" || !b.spot) continue;
-      const sp = spotBy.get(b.spot);
-      if (sp && occ.get(b.spot) === n) others.push(sp);
-    }
+    const others = othersOf(name, dest).filter((o) => o.x > x0 - CLEAR && o.x < x1 + CLEAR && o.y > y0 - CLEAR && o.y < y1 + CLEAR);
+    if (!others.length) return true;
     for (let i = 1; i < route.length; i++) {
-      const [x0, y0] = route[i - 1];
-      const [x1, y1] = route[i];
-      const k = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 0.1));
+      const [ax, ay] = route[i - 1];
+      const [bx, by4] = route[i];
+      const k = Math.max(1, Math.ceil(Math.hypot(bx - ax, by4 - ay) / 0.1));
       for (let s = 0; s <= k; s++) {
-        const x = x0 + (x1 - x0) * s / k;
-        const y = y0 + (y1 - y0) * s / k;
+        const x = ax + (bx - ax) * s / k;
+        const y = ay + (by4 - ay) * s / k;
         for (const o of others) if (Math.hypot(x - o.x, y - o.y) < CLEAR) return false;
       }
     }
@@ -14365,12 +14459,26 @@ function wanderStep(agents, layout2, nowMs, prev, opt = {}) {
   const walkerNear = (name, x, y) => {
     for (const [n, b] of before) {
       if (n === name || !b.walk) continue;
-      const p = alongRoute(b.walk, Math.min(b.walk.len, Math.max(0, nowMs - b.walk.start) / 1e3 * b.walk.speed));
+      const p = at(b.walk, nowMs);
       if (Math.hypot(p.x - x, p.y - y) < 1.2) return true;
     }
     return false;
   };
-  const startWalk = (a, b, from, toSpot) => {
+  const walkerPasses = (name, x, y) => {
+    for (const [n, b] of before) {
+      if (n === name || !b.walk) continue;
+      const { pts } = b.walk;
+      for (let i = 1; i < pts.length; i++) {
+        const [x0, y0] = pts[i - 1];
+        const [x1, y1] = pts[i];
+        const len2 = (x1 - x0) ** 2 + (y1 - y0) ** 2;
+        const t = len2 ? Math.min(1, Math.max(0, ((x - x0) * (x1 - x0) + (y - y0) * (y1 - y0)) / len2)) : 0;
+        if (Math.hypot(x0 + (x1 - x0) * t - x, y0 + (y1 - y0) * t - y) < CLEAR) return true;
+      }
+    }
+    return false;
+  };
+  const startWalk = (a, b, from, toSpot, kind, sure = false, modes = ["wide", "narrow", "walkers"]) => {
     const dest = toSpot === "desk" ? (() => {
       const d = deskOf.get(a.name);
       return d ? [d.x, d.y] : null;
@@ -14380,25 +14488,25 @@ function wanderStep(agents, layout2, nowMs, prev, opt = {}) {
     })();
     if (!dest) return null;
     let route = null;
-    for (const wide2 of [true, false, null]) {
-      const r = routeOf2(g, from, dest, dynFor(a.name, wide2));
-      if (r && clearOfBots(a.name, r)) {
+    for (const mode of modes) {
+      const r = routeOf2(g, from, dest, dynFor(a.name, mode, dest));
+      if (r && clearOfBots(a.name, r, dest)) {
         route = r;
         break;
       }
     }
+    if (!route && sure) route = routeOf2(g, from, dest, dynFor(a.name, "room", dest)) || routeOf2(g, from, dest, dynFor(a.name, "bots", dest)) || routeOf2(g, from, dest, null);
     if (!route) return null;
     const m = measure(route);
     const speed = Math.max(SPEED, m.len / WALK_MAX_S);
-    const cells = cellsOf(g, route);
-    return { ...b, walk: { ...m, start: nowMs, speed, to: toSpot, cells } };
+    return { ...b, walk: { ...m, start: nowMs, speed, to: toSpot, kind, cells: cellsOf(g, route) } };
   };
   const nearestFree = (a, from) => {
     const mine = spotBy.get(homeOf.get(a.name));
     let best = null;
     let bd = Infinity;
     for (const sp of spots) {
-      if (occ.has(sp.id) && occ.get(sp.id) !== a.name) continue;
+      if (occ.has(sp.id) && occ.get(sp.id) !== a.name || held2.has(sp.id) && !(mine && sp.id === mine.id)) continue;
       const d = (mine && sp.id === mine.id ? -1 : 0) + Math.hypot(sp.x - from[0], sp.y - from[1]);
       if (d < bd) {
         bd = d;
@@ -14415,62 +14523,86 @@ function wanderStep(agents, layout2, nowMs, prev, opt = {}) {
     if (!lounging && !wantsDesk) continue;
     let b = before.get(a.name);
     const homeSp = spotBy.get(home);
-    const rest3 = lounging ? b && b.at === "lounge" && b.spot && spotBy.get(b.spot) ? b.spot : home : null;
-    if (still || !b) {
-      b = lounging ? { at: "lounge", spot: home, block: j, act: null, nightOf: night, ep } : { at: "desk", spot: null, block: j };
+    if (!b) {
+      b = lounging ? { at: "lounge", spot: home, block: j, act: restPose(a, homeSp, night, ep), nightOf: night, ep } : { at: "desk", spot: null, block: j };
       if (lounging) {
-        b.act = restPose(a, homeSp, night, still ? 0 : ep);
         claim(a.name, home);
+        block(a.name, homeSp.x, homeSp.y);
       }
-      bots.set(a.name, posOf(a, finish(a, b)));
+      next.set(a.name, b);
       continue;
     }
     if (lounging) {
       if (b.at === "desk" || b.walk?.to === "desk") {
         const from = b.walk ? (() => {
-          const p2 = alongRoute(b.walk, Math.min(b.walk.len, (nowMs - b.walk.start) / 1e3 * b.walk.speed));
-          return [p2.x, p2.y];
+          const p = at(b.walk, nowMs);
+          return [p.x, p.y];
         })() : desk ? [desk.x, desk.y] : [homeSp.x, homeSp.y];
-        const target2 = nearestFree(a, from);
-        let nb = { at: "lounge", spot: target2.id, block: j, act: null, nightOf: night, ep, face: b.face };
-        claim(a.name, target2.id);
-        if (LIVELY.has(a.state)) {
-          const w = startWalk(a, nb, from, target2.id);
-          if (w) nb = w;
+        const sitter = occ.get(home);
+        const visitor = sitter && sitter !== a.name && before.get(sitter)?.away ? sitter : null;
+        const target2 = !sitter || sitter === a.name || visitor ? homeSp : nearestFree(a, from);
+        if (target2) {
+          if (visitor) recall.add(visitor);
+          let nb = { at: "lounge", spot: target2.id, block: j, act: null, nightOf: night, ep, face: b.face };
+          claim(a.name, target2.id);
+          if (LIVELY.has(a.state)) {
+            const w = startWalk(a, nb, from, target2.id, "seat", true);
+            if (w) nb = w;
+          }
+          if (!nb.walk) nb.act = restPose(a, target2, night, ep);
+          b = nb;
         }
-        if (!nb.walk) nb.act = restPose(a, target2, night, ep);
-        b = nb;
       } else if (b.walk) {
-        if (nowMs - b.walk.start >= b.walk.len / b.walk.speed * 1e3) {
+        if (over(b.walk, nowMs)) {
           const sp = spotBy.get(b.walk.to) || homeSp;
-          b = { at: "lounge", spot: sp.id, block: b.block, act: restPose(a, sp, night, ep), nightOf: night, ep, face: b.face };
+          const visit = b.walk.kind === "out";
+          b = { at: "lounge", spot: sp.id, block: b.block, act: restPose(a, sp, night, ep), nightOf: night, ep, face: b.face, ...visit ? { away: true, until: Math.min(nowMs + STAY_MIN + hash(`${a.name}|stay|${b.block}`) % STAY_SPAN, b.block * BLOCK_MS + BACK_LATEST) } : {} };
           claim(a.name, sp.id);
           block(a.name, sp.x, sp.y);
         }
       } else {
+        const rest3 = b.spot && spotBy.has(b.spot) ? b.spot : home;
         const sp = spotBy.get(rest3);
         if (rest3 !== b.spot) b = { ...b, spot: rest3, act: restPose(a, sp, night, ep) };
         if (b.nightOf !== night || b.ep !== ep) b = { ...b, nightOf: night, ep, act: restPose(a, sp, night, ep) };
-        if (!LIVELY.has(a.state)) {
-          if (b.act) b = { ...b, act: null };
-        } else if (j > b.block) {
-          const at = j * BLOCK_MS + TURN_FROM + hash(`${a.name}|turn|${j}`) % TURN_SPAN;
-          if (nowMs >= at && nowMs >= (b.retry || 0) && walkerNear(a.name, sp.x, sp.y)) b = { ...b, retry: nowMs + 1500 };
-          else if (nowMs >= at && nowMs >= (b.retry || 0)) {
-            const order2 = spots.filter((s) => s.id !== b.spot && !occ.has(s.id)).sort((p2, q) => hash(`${a.name}|to|${j}|${p2.id}`) - hash(`${a.name}|to|${j}|${q.id}`));
-            let gone = null;
-            for (const t of order2.slice(0, 10)) {
-              const w = startWalk(a, { ...b, block: j }, [sp.x, sp.y], t.id);
-              if (w) {
-                gone = { w, t };
-                break;
-              }
+        if (!LIVELY.has(a.state) && b.act) b = { ...b, act: null };
+        if (b.spot !== home) {
+          const evicted = recall.has(a.name) || occ.has(b.spot) && occ.get(b.spot) !== a.name;
+          const late = nowMs >= j * BLOCK_MS + BACK_LATEST + 1e4;
+          const back = b.away ? evicted || nowMs >= b.until && (late || !walkerNear(a.name, sp.x, sp.y)) : !occ.has(home) || occ.get(home) === a.name;
+          if (back) {
+            const w = startWalk(a, { ...b, away: void 0, until: void 0 }, [sp.x, sp.y], home, "home", evicted || late);
+            if (w) {
+              if (occ.get(b.spot) === a.name) occ.delete(b.spot);
+              claim(a.name, home);
+              b = { ...w, spot: null, at: "lounge" };
             }
-            if (gone) {
-              occ.delete(b.spot);
-              claim(a.name, gone.t.id);
-              b = { ...gone.w, spot: null, at: "lounge", retry: 0, tries: 0 };
-            } else b = { ...b, retry: nowMs + 3e3, tries: (b.tries || 0) + 1, ...(b.tries || 0) >= 19 ? { block: j, tries: 0 } : {} };
+          }
+        } else if (LIVELY.has(a.state) && j > b.block) {
+          const at0 = j * BLOCK_MS + OUT_FROM + hash(`${a.name}|turn|${j}`) % OUT_SPAN;
+          if (nowMs > j * BLOCK_MS + OUT_LATEST) b = { ...b, block: j };
+          else if (nowMs >= at0 && nowMs >= (b.retry || 0)) {
+            if (walkerNear(a.name, sp.x, sp.y)) b = { ...b, retry: nowMs + 1500 };
+            else {
+              const order2 = spots.filter((s) => s.id !== b.spot && !occ.has(s.id) && !held2.has(s.id) && !walkerPasses(a.name, s.x, s.y)).sort((p, q) => hash(`${a.name}|to|${j}|${p.id}`) - hash(`${a.name}|to|${j}|${q.id}`));
+              let gone = null;
+              for (const mode of ["wide", "narrow", "walkers"]) {
+                for (const t of order2.slice(0, mode === "wide" ? 4 : 2)) {
+                  const w = startWalk(a, { ...b, block: j }, [sp.x, sp.y], t.id, "out", false, [mode]);
+                  if (w) {
+                    gone = { w, t };
+                    break;
+                  }
+                }
+                if (gone) break;
+              }
+              if (gone) {
+                occ.delete(b.spot);
+                held2.add(home);
+                claim(a.name, gone.t.id);
+                b = { ...gone.w, spot: null, at: "lounge", retry: 0, tries: 0 };
+              } else b = { ...b, retry: nowMs + 3e3, tries: (b.tries || 0) + 1, ...(b.tries || 0) >= 3 ? { block: j, tries: 0 } : {} };
+            }
           }
         }
         if (!b.walk) claim(a.name, b.spot);
@@ -14479,24 +14611,71 @@ function wanderStep(agents, layout2, nowMs, prev, opt = {}) {
       if (b.at === "lounge") {
         const sp = spotBy.get(b.spot);
         const from = b.walk ? (() => {
-          const p2 = alongRoute(b.walk, Math.min(b.walk.len, (nowMs - b.walk.start) / 1e3 * b.walk.speed));
-          return [p2.x, p2.y];
+          const p = at(b.walk, nowMs);
+          return [p.x, p.y];
         })() : sp ? [sp.x, sp.y] : [desk.x, desk.y];
         if (b.walk && b.walk.to !== "desk") occ.delete(b.walk.to);
         if (b.spot) occ.delete(b.spot);
-        let nb = { at: "desk", spot: null, block: j, face: b.face };
-        const w = startWalk(a, nb, from, "desk");
-        b = w || nb;
-      } else if (b.walk && nowMs - b.walk.start >= b.walk.len / b.walk.speed * 1e3) b = { at: "desk", spot: null, block: j, face: b.face };
+        const nb = { at: "desk", spot: null, block: j, face: b.face };
+        b = startWalk(a, nb, from, "desk", "desk", true) || nb;
+      } else if (b.walk && over(b.walk, nowMs)) b = { at: "desk", spot: null, block: j, face: b.face };
     }
-    const done2 = finish(a, b);
-    const p = posOf(a, done2);
+    next.set(a.name, b);
+    if (b.walk) reserved.set(a.name, b.walk.cells);
+  }
+  return next;
+}
+function present2(ctx, state2, nowMs, night) {
+  const { spotBy, spots, deskOf, list } = ctx;
+  const ep = Math.floor(nowMs / EPOCH_MS);
+  const bots = /* @__PURE__ */ new Map();
+  const walkers = [];
+  const seated = (a, b, spotId) => {
+    const sp = spotBy.get(spotId) || spots[0];
+    const act = b.act !== void 0 && !b.walk ? b.act : restPose(a, sp, night, ep);
+    return { name: a.name, at: "lounge", spot: sp.id, ...spotPoint(sp), pose: act || null, sleeping: SLEEPING.has(act), walking: false, step: 0 };
+  };
+  const sitting = (a) => {
+    const d = deskOf.get(a.name);
+    return { name: a.name, at: "desk", spot: null, x: d ? d.x : 0, y: d ? d.y : 0, z: SEAT_Z, facing: d && d.row ? "back" : "front", seat: "sit", pose: null, sleeping: false, walking: false, step: 0 };
+  };
+  for (const a of list) {
+    const b = state2.get(a.name);
+    if (!b) continue;
+    let p;
+    if (b.walk && !over(b.walk, nowMs)) {
+      const w = b.walk;
+      const d = Math.min(w.len, Math.max(0, nowMs - w.start) / 1e3 * w.speed);
+      const q = alongRoute(w, d);
+      const moving = Math.hypot(q.dx, q.dy) > 1e-6;
+      const facing = moving && Math.abs(q.dx + q.dy) > 1e-6 ? q.dx + q.dy > 0 ? "front" : "back" : b.face || "front";
+      p = { name: a.name, at: b.at, spot: null, x: q.x, y: q.y, z: SEAT_Z, facing, seat: "stand", pose: "walk", sleeping: false, walking: true, step: Math.floor(d * 2.2) % 4, to: w.to, face: facing };
+    } else if (b.walk) p = b.walk.to === "desk" ? sitting(a) : seated(a, { act: void 0 }, b.walk.to);
+    else if (b.at === "desk") p = sitting(a);
+    else p = seated(a, b, b.spot);
     bots.set(a.name, p);
     if (p.walking) walkers.push(p);
-    if (done2.walk) reserved.set(a.name, done2.walk.cells);
   }
   const key = [...bots.values()].map((p) => `${p.name}:${p.walking ? `>${p.to}` : `${p.at}.${p.spot || ""}.${p.pose || ""}`}`).join(",");
-  return { bots, walkers, prev: { bots: next }, key };
+  return { bots, walkers, key };
+}
+function wanderStep(agents, layout2, nowMs, prev, opt = {}) {
+  const night = Boolean(opt.night);
+  const lounge = layout2.lounge;
+  const tick = Math.floor(nowMs / TICK_MS) * TICK_MS;
+  if (!lounge.blocks || !(lounge.spots || []).length) return { bots: /* @__PURE__ */ new Map(), walkers: [], prev: { bots: /* @__PURE__ */ new Map(), tick }, key: "" };
+  const ctx = contextOf(agents, layout2, opt.season || null);
+  let state2;
+  let last = tick;
+  if (opt.still || !prev) state2 = placeAll(ctx, tick, night, { still: Boolean(opt.still), canonical: Boolean(opt.canonical) });
+  else {
+    state2 = prev.bots;
+    last = Math.max(prev.tick, tick - 36e5);
+    for (let k = last + TICK_MS; k <= tick; k += TICK_MS) state2 = advance(ctx, state2, k, night);
+    last = Math.max(prev.tick, tick);
+  }
+  const out = present2(ctx, state2, nowMs, night);
+  return { bots: out.bots, walkers: out.walkers, prev: { bots: state2, tick: last }, key: out.key };
 }
 function restPose(a, sp, night, epoch = 0) {
   if (!sp || !LIVELY.has(a.state)) return null;
@@ -14520,7 +14699,11 @@ function withMotion(layout2, res) {
     for (const s of layout2.lounge.seats) {
       const p = bots.get(s.agent.name);
       mine.add(s.agent.name);
-      if (!p || p.at === "desk") continue;
+      if (!p) continue;
+      if (p.at === "desk") {
+        seats.push(s);
+        continue;
+      }
       if (p.walking) {
         const sp2 = p.to === "desk" ? null : layout2.lounge.spots.find((x) => x.id === p.to);
         seats.push({ ...s, ...sp2 ? { spot: sp2.id, kind: sp2.kind, x: sp2.x, y: sp2.y, z: sp2.z, facing: sp2.facing, seat: sp2.seat } : {}, walking: true, pose: "walk" });
@@ -14859,9 +15042,9 @@ function trophyCabinetLeft(px, y, ids, medals = null) {
   const all = medals || ids.map((id) => ({ id, family: null, tier: null, pips: 0 }));
   const overflow = all.length > CABINET_SLOTS;
   const shown = overflow ? all.slice(0, CABINET_SLOTS - 1) : all;
-  const at = (i) => y + 0.54 - i % CABINET_COLS * 0.36;
-  shown.forEach((m, i) => sprite(px, 0.48, at(i), 13 + (2 - Math.floor(i / CABINET_COLS)) * 10, (l) => medal(l, m), hx("#3a2a14")));
-  if (overflow) sprite(px, 0.48, at(CABINET_COLS - 1), 13, (l) => morePlaque(l, all.length - (CABINET_SLOTS - 1)), hx("#3a2a14"));
+  const at2 = (i) => y + 0.54 - i % CABINET_COLS * 0.36;
+  shown.forEach((m, i) => sprite(px, 0.48, at2(i), 13 + (2 - Math.floor(i / CABINET_COLS)) * 10, (l) => medal(l, m), hx("#3a2a14")));
+  if (overflow) sprite(px, 0.48, at2(CABINET_COLS - 1), 13, (l) => morePlaque(l, all.length - (CABINET_SLOTS - 1)), hx("#3a2a14"));
 }
 function bell(px, x, y, z) {
   sprite(px, x, y, z, (l) => l.rect(-2, -1, 2, 0, hx("#8a6a2a")).ell(0, -3, 2.6, 2.4, hx("#f2c94c"), (a, b) => b <= -2).set(0, -6, hx("#f2c94c")), hx("#4a3510"));
@@ -15711,10 +15894,17 @@ function carryOver(prev, layout2) {
   }
   return { ...prev, bots };
 }
+var RESYNC_MS = 3e4;
+function syncedPrev(agents, layout2, nowMs, night = false) {
+  const origin = Math.floor(nowMs / BLOCK_MS) * BLOCK_MS;
+  return wanderStep(agents, layout2, origin, null, { night: Boolean(night), canonical: true }).prev;
+}
 function roomStep(state2, { agents, layout: layout2, nowMs, night = false }) {
   const sig = geometrySig(layout2);
   let prev = state2?.prev || null;
+  if (prev && (nowMs - prev.tick > RESYNC_MS || prev.tick > nowMs)) prev = null;
   if (prev && state2.sig !== sig) prev = carryOver(prev, layout2);
+  if (!prev) prev = syncedPrev(agents, layout2, nowMs, night);
   const res = wanderStep(agents, layout2, nowMs, prev, { night: Boolean(night) });
   return { state: { prev: res.prev, sig }, res, eff: withMotion(layout2, res), key: res.key, names: res.walkers.map((w) => w.name).sort().join("|") };
 }
@@ -19223,10 +19413,10 @@ function Mini2({ id, colors, bots }) {
 var TplBar = ({ on, children }) => on ? /* @__PURE__ */ jsx11("span", { className: "oc-lm-tb", children }) : /* @__PURE__ */ jsx11(Fragment6, { children });
 function Stepper({ step, t, titleRef }) {
   const list = [["compose", t("campaign.step.compose")], ["review", t("campaign.step.review")], ["created", t("campaign.step.created")]];
-  const at = list.findIndex(([k]) => k === step);
-  return /* @__PURE__ */ jsx11("ol", { className: "oc-cgsteps", "aria-label": t("campaign.steps"), children: list.map(([k, l], j) => /* @__PURE__ */ jsxs10("li", { className: j < at ? "past" : j === at ? "now" : "", "aria-current": j === at ? "step" : void 0, "data-step": k, children: [
-    /* @__PURE__ */ jsx11("span", { className: "n", children: j < at ? /* @__PURE__ */ jsx11(Icon, { name: "check", size: 12 }) : j + 1 }),
-    /* @__PURE__ */ jsx11("span", { className: "tl", ref: j === at ? titleRef : void 0, tabIndex: j === at ? -1 : void 0, "data-step-title": j === at ? "" : void 0, children: l })
+  const at2 = list.findIndex(([k]) => k === step);
+  return /* @__PURE__ */ jsx11("ol", { className: "oc-cgsteps", "aria-label": t("campaign.steps"), children: list.map(([k, l], j) => /* @__PURE__ */ jsxs10("li", { className: j < at2 ? "past" : j === at2 ? "now" : "", "aria-current": j === at2 ? "step" : void 0, "data-step": k, children: [
+    /* @__PURE__ */ jsx11("span", { className: "n", children: j < at2 ? /* @__PURE__ */ jsx11(Icon, { name: "check", size: 12 }) : j + 1 }),
+    /* @__PURE__ */ jsx11("span", { className: "tl", ref: j === at2 ? titleRef : void 0, tabIndex: j === at2 ? -1 : void 0, "data-step-title": j === at2 ? "" : void 0, children: l })
   ] }, k)) });
 }
 function Templates({ draft, apply, bots, colors, t, L, onClose }) {
@@ -22093,12 +22283,12 @@ function skipPlan({ panelOpen, narrow }) {
   return { focusNow: false, open: narrow ? "drawer" : "panel" };
 }
 var spotTip = (sp, office, ctx) => tipOf(sp, office, ctx);
-function moreMenuTarget(key, at, n) {
+function moreMenuTarget(key, at2, n) {
   if (!n) return null;
   if (key === "Home") return 0;
   if (key === "End") return n - 1;
-  if (key === "ArrowDown") return at < 0 ? 0 : (at + 1) % n;
-  if (key === "ArrowUp") return at < 0 ? n - 1 : (at - 1 + n) % n;
+  if (key === "ArrowDown") return at2 < 0 ? 0 : (at2 + 1) % n;
+  if (key === "ArrowUp") return at2 < 0 ? n - 1 : (at2 - 1 + n) % n;
   return null;
 }
 function focusBackTarget(candidates) {
@@ -22200,12 +22390,12 @@ function agentFacts(a, t, nowMs, badge, labelBy = (n) => n) {
   const full = tagText(tag, t);
   const lab = labelOf(a, tag);
   const cards = cardsTip(tag, t) || pileTip(a, nowMs, t);
-  const quiet2 = quietTip(tag, t);
-  const more = [cards, quiet2].filter(Boolean).map((x) => `. ${x}`).join("");
+  const quiet3 = quietTip(tag, t);
+  const more = [cards, quiet3].filter(Boolean).map((x) => `. ${x}`).join("");
   const wait = tag?.wait ? t("waitTip", tag.wait) : "";
   const by4 = a.state === "queued" ? waitsOn(a, labelBy).join(", ") : "";
   const said = wait ? `${state2}, ${wait}` : by4 ? `${state2}, ${t("queue.tip", by4)}` : state2;
-  return { state: state2, code: codeText(lab.code, lab.more, t), quiet: lab.quiet === true, wait: lab.wait === true, tag: full, cardsText: cards, quietText: quiet2, label: `${a.label || a.name} — ${said}. ${when}${pin}${more}`, tip: [said, full, cards, quiet2].filter(Boolean).join(" · ") };
+  return { state: state2, code: codeText(lab.code, lab.more, t), quiet: lab.quiet === true, wait: lab.wait === true, tag: full, cardsText: cards, quietText: quiet3, label: `${a.label || a.name} — ${said}. ${when}${pin}${more}`, tip: [said, full, cards, quiet3].filter(Boolean).join(" · ") };
 }
 function Island({ board, hall, count: count2, dim, active, onPick, t }) {
   const style = useProjectStyle(hall ? null : board.slug);
@@ -22300,13 +22490,13 @@ function OfficeScene({ office, profiles, nowMs, night, selected, onSelect, onOpe
   const view = chooseView({ availW: size.w, availH: size.h, W: layout2.W, H: layout2.H, dpr, people });
   const asScene = view.mode === "scene";
   const S = view.scale;
-  const byName2 = useMemo11(() => new Map(office.agents.map((a) => [a.name, a])), [office]);
-  const labelBy = (name) => byName2.get(name)?.label || name;
+  const byName3 = useMemo11(() => new Map(office.agents.map((a) => [a.name, a])), [office]);
+  const labelBy = (name) => byName3.get(name)?.label || name;
   const upstream = useMemo11(() => {
-    const sel = selected ? byName2.get(selected) : null;
+    const sel = selected ? byName3.get(selected) : null;
     const v = sel?.state === "queued" ? queueView(office, sel, nowMs) : null;
     return v?.upstream?.length ? new Set(v.upstream) : null;
-  }, [office, byName2, selected, nowMs]);
+  }, [office, byName3, selected, nowMs]);
   const faceBy = useMemo11(() => new Map(model.agents.map((a) => [a.name, a])), [model]);
   const live = useRef20(null);
   const dim = useMemo11(() => dimOf(filter, layout2), [filter, layout2]);
@@ -22588,15 +22778,15 @@ function OfficeScene({ office, profiles, nowMs, night, selected, onSelect, onOpe
   };
   let body = null;
   if (asScene) {
-    const at = (x, y) => [x * S, y * S];
+    const at2 = (x, y) => [x * S, y * S];
     const walkerSet = new Set(walkers ? walkers.split("|") : []);
     const stations = anchors(roomNow).map((a, i) => {
-      const agent = byName2.get(a.name);
+      const agent = byName3.get(a.name);
       if (!agent) return null;
       const badge = badgeBy.get(a.name) || null;
       const f = agentFacts(agent, t, nowMs, badge, labelBy);
       const thought = thoughts?.[a.name] ?? null;
-      const [x, y] = at(a.sx, a.sy);
+      const [x, y] = at2(a.sx, a.sy);
       const below = a.below;
       const bar = cardProgress(agent, nowMs);
       return /* @__PURE__ */ jsxs25(
@@ -22752,7 +22942,7 @@ function OfficeScene({ office, profiles, nowMs, night, selected, onSelect, onOpe
           z.board?.blocked.length ? /* @__PURE__ */ jsx28("span", { className: "oc-warn", children: t("blockedCards", z.board.blocked.length) }) : null
         ] }),
         z.agents.map((a) => {
-          const agent = byName2.get(a.name);
+          const agent = byName3.get(a.name);
           if (!agent) return null;
           const badge = badgeBy.get(a.name) || null;
           const f = agentFacts(agent, t, nowMs, badge, labelBy);
@@ -22909,8 +23099,8 @@ function MoreMenu({ items, label }) {
   }, [pop2.open, placed]);
   const onKeyDown = (e) => {
     const list = entries();
-    const at = list.indexOf(document.activeElement);
-    const to = moreMenuTarget(e.key, at, list.length);
+    const at2 = list.indexOf(document.activeElement);
+    const to = moreMenuTarget(e.key, at2, list.length);
     if (to != null) {
       e.preventDefault();
       list[to]?.focus();
@@ -23825,7 +24015,7 @@ function Moment({ office, nowMs, t }) {
         const c = cardOf(a);
         const tag = taskTag(a, nowMs);
         const many = a.running.length > 1 && a.state !== "waiting";
-        const quiet2 = quietTip(tag, t);
+        const quiet3 = quietTip(tag, t);
         return /* @__PURE__ */ jsx35("li", { "data-moment-agent": a.name, "data-state": a.state, children: /* @__PURE__ */ jsxs31("span", { className: "oc-fact oc-fact-static", children: [
           /* @__PURE__ */ jsx35("span", { className: `oc-tag oc-t-${a.state}`, children: t(`state.${a.state}`) }),
           /* @__PURE__ */ jsxs31("span", { className: "oc-fact-main", children: [
@@ -23844,11 +24034,11 @@ function Moment({ office, nowMs, t }) {
               " ",
               /* @__PURE__ */ jsx35("span", { className: "oc-faint oc-mono", "data-moment-more": true, title: cardsTip(tag, t), children: c.title ? plusOf(tag.more) : codeText("", tag.more, t) })
             ] }) : null,
-            quiet2 ? /* @__PURE__ */ jsxs31(Fragment19, { children: [
+            quiet3 ? /* @__PURE__ */ jsxs31(Fragment19, { children: [
               " ",
               /* @__PURE__ */ jsxs31("span", { className: "oc-faint", "data-moment-quiet": true, style: { display: "inline-flex", alignItems: "center", gap: 4 }, children: [
                 /* @__PURE__ */ jsx35(StateIcon, { state: "stale" }),
-                quiet2
+                quiet3
               ] })
             ] }) : null
           ] })
@@ -24302,8 +24492,8 @@ function Vitrine({ open, onClose, game, office, readMs, nowMs, onPostcard, t }) 
   const sel = byId.get(selId) ?? null;
   const pick = (id) => {
     setPicked(id);
-    const at = view.order.indexOf(id);
-    if (at >= 0) setRov(at);
+    const at2 = view.order.indexOf(id);
+    if (at2 >= 0) setRov(at2);
     setTimeout(() => detailRef.current?.scrollIntoView?.({ block: "nearest" }), 0);
   };
   const onKey = (e) => {
@@ -24875,15 +25065,15 @@ function useQuota({ enabled }) {
 }
 function useQuotaRetry(query, hasWindows) {
   const tried = useRef25(false);
-  const at = query.dataUpdatedAt;
+  const at2 = query.dataUpdatedAt;
   useEffect20(() => {
-    if (!at || hasWindows || tried.current) return void 0;
+    if (!at2 || hasWindows || tried.current) return void 0;
     tried.current = true;
     const id = setTimeout(() => {
       query.refetch();
     }, QUOTA_RETRY_MS);
     return () => clearTimeout(id);
-  }, [at, hasWindows]);
+  }, [at2, hasWindows]);
 }
 
 // src/ui/UsageDialog.jsx
@@ -24919,14 +25109,14 @@ function Donut({ parts: parts2, total, t }) {
   if (!items.length) return null;
   const R = 40;
   const C = 2 * Math.PI * R;
-  let at = 0;
+  let at2 = 0;
   return /* @__PURE__ */ jsxs34("div", { className: "oc-us-split", "data-usage-split": true, children: [
     /* @__PURE__ */ jsxs34("svg", { viewBox: "0 0 100 100", className: "oc-us-donut", "aria-hidden": "true", focusable: "false", children: [
       /* @__PURE__ */ jsx38("circle", { cx: "50", cy: "50", r: R, className: "p-track" }),
       items.map(({ key, share: part }) => {
         const len = part * C;
-        const el = /* @__PURE__ */ jsx38("circle", { cx: "50", cy: "50", r: R, className: `p-${key}`, strokeDasharray: `${Math.max(0, len - 1.5)} ${C}`, strokeDashoffset: -at, transform: "rotate(-90 50 50)" }, key);
-        at += len;
+        const el = /* @__PURE__ */ jsx38("circle", { cx: "50", cy: "50", r: R, className: `p-${key}`, strokeDasharray: `${Math.max(0, len - 1.5)} ${C}`, strokeDashoffset: -at2, transform: "rotate(-90 50 50)" }, key);
+        at2 += len;
         return el;
       }),
       /* @__PURE__ */ jsx38("text", { x: "50", y: "55", textAnchor: "middle", className: "p-total", children: total })
@@ -25517,10 +25707,10 @@ var SETTINGS_TABS = Object.freeze(["general", "notify", "llm"]);
 var TAB_ALIASES = Object.freeze({ game: "general", replay: "general" });
 var tabOf = (value) => SETTINGS_TABS.includes(value) ? value : Object.hasOwn(TAB_ALIASES, value) ? TAB_ALIASES[value] : SETTINGS_TABS[0];
 function tabAfterKey(current, key) {
-  const at = SETTINGS_TABS.indexOf(tabOf(current));
+  const at2 = SETTINGS_TABS.indexOf(tabOf(current));
   const n = SETTINGS_TABS.length;
-  if (key === "ArrowDown" || key === "ArrowRight") return SETTINGS_TABS[(at + 1) % n];
-  if (key === "ArrowUp" || key === "ArrowLeft") return SETTINGS_TABS[(at + n - 1) % n];
+  if (key === "ArrowDown" || key === "ArrowRight") return SETTINGS_TABS[(at2 + 1) % n];
+  if (key === "ArrowUp" || key === "ArrowLeft") return SETTINGS_TABS[(at2 + n - 1) % n];
   if (key === "Home") return SETTINGS_TABS[0];
   if (key === "End") return SETTINGS_TABS[n - 1];
   return null;
@@ -26139,9 +26329,9 @@ function useNow(until) {
     setNow(Date.now());
     if (!(until > Date.now())) return void 0;
     const id = setInterval(() => {
-      const at = Date.now();
-      setNow(at);
-      if (at >= until) clearInterval(id);
+      const at2 = Date.now();
+      setNow(at2);
+      if (at2 >= until) clearInterval(id);
     }, 1e3);
     return () => clearInterval(id);
   }, [until]);
@@ -26182,10 +26372,10 @@ function SettingsFormNotify() {
   const runTest = async (key) => {
     setTests((s) => ({ ...s, [key]: { kind: "sending" } }));
     const answer = await sendTest(key);
-    const at = Date.now();
-    const next = testState(answer, at);
+    const at2 = Date.now();
+    const next = testState(answer, at2);
     setTests((s) => ({ ...s, [key]: next }));
-    if (next.kind === "sent" || answer.reason === "send_failed") setCool(cooldownUntil(at));
+    if (next.kind === "sent" || answer.reason === "send_failed") setCool(cooldownUntil(at2));
     else if (next.kind === "wait") setCool(next.until);
   };
   const typeName = (type) => t(`notify.type.${type}`);
@@ -26195,8 +26385,8 @@ function SettingsFormNotify() {
   const allEmpty = NOTIFY_TYPES.every((type) => state2.routes[type].length === 0);
   const words = Object.fromEntries(["mark", "board", "decision", "silent", "cron", "campaign", "review", "trophy"].map((k) => [k, t(`notify.sample.${k}`)]));
   const preview = previewOf(state2, t.lang, words, previewPlatform(state2));
-  const quiet2 = state2.quiet;
-  const sentence2 = quietSentence(quiet2);
+  const quiet3 = state2.quiet;
+  const sentence2 = quietSentence(quiet3);
   const zone = state2.timezone ? `${state2.timezone.name} ${state2.timezone.offset}`.trim() : null;
   const urgentNames = sentence2 ? sentence2.urgent.map((type) => typeName(type).toLocaleLowerCase(t.lang)).join(", ") : "";
   const lastLine2 = (target2) => {
@@ -26330,10 +26520,10 @@ function SettingsFormNotify() {
         id: "officecraft-notify-quiet",
         label: t("notify.quiet.on"),
         help: t("notify.quiet.onHint"),
-        control: ({ id, describedBy }) => /* @__PURE__ */ jsx42(Switch, { id, describedBy, checked: quiet2.enabled, ...held(saving), onChange: hold(saving, (checked) => apply({ quiet: { enabled: checked } })) })
+        control: ({ id, describedBy }) => /* @__PURE__ */ jsx42(Switch, { id, describedBy, checked: quiet3.enabled, ...held(saving), onChange: hold(saving, (checked) => apply({ quiet: { enabled: checked } })) })
       }
     ),
-    quiet2.enabled ? /* @__PURE__ */ jsxs38(Fragment23, { children: [
+    quiet3.enabled ? /* @__PURE__ */ jsxs38(Fragment23, { children: [
       /* @__PURE__ */ jsx42(
         SettingsRow,
         {
@@ -26350,11 +26540,11 @@ function SettingsFormNotify() {
                 "data-quiet-start": true,
                 "aria-label": t("notify.quiet.start"),
                 "aria-describedby": describedBy,
-                value: quiet2.from,
+                value: quiet3.from,
                 ...held(saving),
                 onChange: hold(saving, (event) => apply({ quiet: { from: event.target.value } })),
                 style: selectStyle,
-                children: hourChoices(quiet2.from).map((h) => /* @__PURE__ */ jsx42("option", { value: h, children: h }, h))
+                children: hourChoices(quiet3.from).map((h) => /* @__PURE__ */ jsx42("option", { value: h, children: h }, h))
               }
             ),
             /* @__PURE__ */ jsx42("span", { className: "oc-sx-arrow", "aria-hidden": "true", children: "→" }),
@@ -26366,11 +26556,11 @@ function SettingsFormNotify() {
                 "data-quiet-end": true,
                 "aria-label": t("notify.quiet.end"),
                 "aria-describedby": describedBy,
-                value: quiet2.to,
+                value: quiet3.to,
                 ...held(saving),
                 onChange: hold(saving, (event) => apply({ quiet: { to: event.target.value } })),
                 style: selectStyle,
-                children: hourChoices(quiet2.to).map((h) => /* @__PURE__ */ jsx42("option", { value: h, children: h }, h))
+                children: hourChoices(quiet3.to).map((h) => /* @__PURE__ */ jsx42("option", { value: h, children: h }, h))
               }
             )
           ] })
@@ -26384,10 +26574,10 @@ function SettingsFormNotify() {
         /* @__PURE__ */ jsx42("div", { className: "oc-nt-chips", role: "group", "aria-labelledby": "officecraft-notify-urgent-name", children: NOTIFY_TYPES.map((type) => /* @__PURE__ */ jsx42(
           Chip2,
           {
-            checked: quiet2.urgent.includes(type),
+            checked: quiet3.urgent.includes(type),
             busy: saving,
             "data-notify-urgent": type,
-            onChange: (checked) => apply({ quiet: { urgent: checked ? [...quiet2.urgent, type] : quiet2.urgent.filter((x) => x !== type) } }),
+            onChange: (checked) => apply({ quiet: { urgent: checked ? [...quiet3.urgent, type] : quiet3.urgent.filter((x) => x !== type) } }),
             children: typeName(type)
           },
           type
@@ -27209,11 +27399,11 @@ function OfficePage({ ctx }) {
   const giveFocusBack = useCallback9((...selectors) => {
     setTimeout(() => {
       const root = pageRef.current;
-      const at = (sel) => {
+      const at2 = (sel) => {
         const el = root?.querySelector(sel);
         return { el, shown: Boolean(el && el.getClientRects().length) };
       };
-      focusBackTarget([...selectors.map(at), at("[data-more-toggle]")])?.focus();
+      focusBackTarget([...selectors.map(at2), at2("[data-more-toggle]")])?.focus();
     }, 0);
   }, []);
   const [usageOpen, setUsageOpen] = useState30(false);
@@ -27386,9 +27576,9 @@ function OfficePage({ ctx }) {
     seenBadges.current = new Set(badges.map((b) => b.name));
     const entered = newAttention(seenStates.current, office.agents);
     seenStates.current = new Map(office.agents.map((a) => [a.name, a.state]));
-    const quiet2 = newQuiet(seenQuiet.current, office.agents);
+    const quiet3 = newQuiet(seenQuiet.current, office.agents);
     seenQuiet.current = quietNow(office.agents);
-    const said = [...fresh.map((b) => t("badge.announce", b.label, b.code, b.card)), ...entered.map((a) => t(`announce.${a.state}`, a.label || a.name)), ...quiet2.map(({ agent, card }) => t("announce.quiet", agent.label || agent.name, cardRef(card), formatSpan(card.silentMs)))];
+    const said = [...fresh.map((b) => t("badge.announce", b.label, b.code, b.card)), ...entered.map((a) => t(`announce.${a.state}`, a.label || a.name)), ...quiet3.map(({ agent, card }) => t("announce.quiet", agent.label || agent.name, cardRef(card), formatSpan(card.silentMs)))];
     if (said.length) setAnnounce(said.join(". "));
   }, [badges, office.agents, t, replayOn]);
   const queryClient = useQueryClient6();

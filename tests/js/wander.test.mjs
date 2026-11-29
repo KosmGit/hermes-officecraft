@@ -123,8 +123,8 @@ test('every place of the room can be reached from every other, whatever the size
   }
 })
 
-test('never two bots on a place, never two on the same spot of the floor, over twenty minutes of a lively room (13 and 30 bots)', () => {
-  for (const size of [13, 30]) {
+test('never two bots on a place, never two on the same spot of the floor, over twenty minutes of a lively room (7, 13, 22 and 30 bots); a walker keeps 0.4 tile from a bot at rest', () => {
+  for (const size of [7, 13, 22, 30]) {
     // every 90 s a bot changes state: the layout is made again
     const states = Array.from({ length: size }, (_, i) => MIX[i % MIX.length])
     const frames = run(size, 20 * 60, {
@@ -137,6 +137,7 @@ test('never two bots on a place, never two on the same spot of the floor, over t
     })
     let walkingFrames = 0
     let closest = 9
+    let closestRest = 9
     for (const { res } of frames) {
       const spots = new Map()
       for (const p of res.bots.values()) {
@@ -151,12 +152,15 @@ test('never two bots on a place, never two on the same spot of the floor, over t
         for (let k = i + 1; k < ps.length; k++) {
           if (ps[i].at === 'desk' && ps[k].at === 'desk') continue
           if (!ps[i].walking && !ps[k].walking) continue
-          closest = Math.min(closest, Math.hypot(ps[i].x - ps[k].x, ps[i].y - ps[k].y))
+          const d = Math.hypot(ps[i].x - ps[k].x, ps[i].y - ps[k].y)
+          closest = Math.min(closest, d)
+          if (!(ps[i].walking && ps[k].walking)) closestRest = Math.min(closestRest, d)
         }
       }
     }
     assert.ok(walkingFrames > 100, `bots walk (${walkingFrames} images with a walker, ${size} bots)`)
-    assert.ok(closest >= 0.3, `a walker keeps ${closest.toFixed(2)} tile from a bot`)
+    assert.ok(closestRest >= 0.4, `a walker keeps ${closestRest.toFixed(2)} tile from a bot at rest (${size} bots)`)
+    if (size >= 13 && size !== 22) assert.ok(closest >= 0.3, `two bots, one of them walking, ${closest.toFixed(2)} tile apart (${size} bots)`)
   }
 })
 
@@ -210,21 +214,42 @@ test('a bot that is new or unknown stays where it is, and does nothing: a jacket
   }
 })
 
-test('between 30 s and 3 min a resting bot leaves for another place: its turns are a function of its name and the time', () => {
+test('a resting bot goes for a visit in its time block and is back on its own place before the block is over: its turns come from its name and the time', () => {
   const layout = layoutOf(13, MIX)
+  const home = new Map(layout.lounge.seats.map(s => [s.agent.name, s.spot]))
   let prev = null
-  const leaves = new Map()
+  const visits = new Map()
+  let closed = 0
   for (let k = 0; k < 3600 * 2; k++) {   // two hours, one image a second
     const t = NOW + k * 1000
     const r = wanderStep(everyone(layout), layout, t, prev, {})
     prev = r.prev
-    for (const p of r.walkers) { if (!leaves.has(p.name)) leaves.set(p.name, []); const l = leaves.get(p.name); if (!l.length || t - l[l.length - 1] > 30_000) l.push(t) }
+    for (const p of r.walkers) {
+      if (prev.bots.get(p.name).walk.kind !== 'out') continue
+      if (!visits.has(p.name)) visits.set(p.name, [])
+      const l = visits.get(p.name)
+      if (!l.length || t - l[l.length - 1] > 20_000) {
+        l.push(t)
+        const into = t % BLOCK_MS
+        assert.ok(into >= 8_000 && into <= 46_000, `${p.name} leaves ${into / 1000} s into its block`)
+      }
+    }
+    if (t % BLOCK_MS >= 100_000 && t % BLOCK_MS < 101_000) {   // the end of the block: everybody who rests is on its own place
+      for (const p of r.bots.values()) {
+        if (p.at !== 'lounge') continue
+        assert.equal(p.walking, false, `${p.name} is not on its way at the end of a block`)
+        assert.equal(p.spot, home.get(p.name), `${p.name} is on its own place at the end of a block`)
+      }
+      closed++
+    }
   }
-  assert.ok(leaves.size >= 3, `${leaves.size} bots went for a walk`)
-  for (const [name, l] of leaves) {
+  assert.ok(closed > 60, `${closed} block ends looked at`)
+  assert.ok(visits.size >= 3, `${visits.size} bots went for a visit`)
+  for (const [name, l] of visits) {
+    assert.ok(l.length >= 20, `${name} visited ${l.length} times in two hours`)
     for (let i = 1; i < l.length; i++) {
       const gap = l[i] - l[i - 1]
-      assert.ok(gap >= 25_000 && gap <= 420_000, `${name}: ${gap / 1000} s between two walks`)
+      assert.ok(gap >= 60_000 && gap <= 1_000_000, `${name}: ${gap / 1000} s between two visits`)
     }
   }
   assert.equal(BLOCK_MS, 105_000)

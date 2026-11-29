@@ -228,3 +228,125 @@ test('the page places labels, boxes and zones on the room as it stands, and agai
   assert.match(src, /if \(r\.shown !== out\.key\) \{ r\.shown = out\.key; setRoomKey\(out\.key\) \}/)
   assert.match(src, /const skey = `\$\{gkey\}\|\$\{roomKey\}`/)
 })
+
+// ---------- two windows, one room: what the room shows at an instant does not depend on when the page was opened, nor on how often it looked ----------
+
+/**
+ * A page open from `openMs` to `endMs` (ms after NOW): it looks every `lookMs` (at its own phase) and every `frameMs` while somebody walks, builds a layout every
+ * minute of its own life, and is also asked at every instant of `at` (the instants the windows are compared at). Returns { at: Map ms -> bots, samples }.
+ */
+function openWindow({ n = 13, openMs, endMs, frameMs = 83, lookMs = 1000, phase = 0, at = [], night = false, agents = null }) {
+  const list = agents || botsOf(n, i => MIX[i % MIX.length])
+  const compare = new Set(at)
+  const seen = new Map()
+  const samples = []
+  let scene = null
+  let room = null
+  let minute = -1
+  let nextLook = openMs
+  let walking = false
+  const times = new Set([...at.filter(t => t >= openMs && t <= endMs)])
+  for (let t = openMs + phase; t <= endMs; t += lookMs) times.add(t)
+  const order = [...times].sort((a, b) => a - b)
+  let last = -Infinity
+  const stepAt = ms => {
+    const m = Math.floor((ms - openMs) / 60_000)
+    if (m !== minute) { minute = m; scene = sceneOf(list, NOW + ms) }
+    const out = roomStep(room, { agents: scene.model.agents, layout: scene.layout, nowMs: NOW + ms, night })
+    room = out.state
+    walking = out.res.walkers.length > 0
+    samples.push({ ms, bots: out.res.bots })
+    if (compare.has(ms)) seen.set(ms, out.res.bots)
+    last = ms
+  }
+  const queue = order
+  for (let i = 0; i < queue.length; i++) {
+    const ms = queue[i]
+    // images between two looks while somebody walks
+    if (walking && last >= 0) for (let f = last + frameMs; f < ms; f += frameMs) stepAt(f)
+    stepAt(ms)
+  }
+  return { at: seen, samples }
+}
+
+const cmp = (a, b) => [...a.keys()].every(name => { const p = a.get(name); const q = b.get(name); return q && p.at === q.at && p.spot === q.spot && p.walking === q.walking && Math.abs(p.x - q.x) < 1e-9 && Math.abs(p.y - q.y) < 1e-9 })
+
+test('two windows show the same room: one opened 37 s, 5 min, 11 min after the other, one of them across a change of the 20-minute slot; 30 minutes each', () => {
+  for (const [name, t0, gap] of [['37 s', 0, 37_000], ['5 min', 0, 300_000], ['11 min', 0, 660_000], ['across the slot change (A at -3 min, B at +2 min)', -180_000, 300_000]]) {
+    const end = t0 + gap + 30 * 60_000
+    const instants = []
+    for (let t = t0 + gap; t <= end; t += 1000) instants.push(t)
+    const A = openWindow({ openMs: t0, endMs: end, at: instants, frameMs: 83, phase: 0 })
+    const B = openWindow({ openMs: t0 + gap, endMs: end, at: instants, frameMs: 100, phase: 370 })
+    let same = 0
+    let rest = 0
+    for (const t of instants) {
+      const a = A.at.get(t)
+      const b = B.at.get(t)
+      assert.ok(a && b)
+      if (t >= t0 + gap + 60_000) {
+        for (const [nm, p] of a) { const q = b.get(nm); if (!p.walking && !q.walking && p.at === 'lounge') { rest++; if (p.spot === q.spot && p.x === q.x && p.y === q.y) same++ } }
+        assert.ok(cmp(a, b), `${name}: the two windows show the same room at ${(t - t0) / 1000} s`)
+      }
+    }
+    assert.ok(rest > 10_000, `${rest} resting bots compared (${name})`)
+    assert.equal(same, rest, `${name}: every bot at rest is on the same place in both windows`)
+    for (const W of [A, B]) {
+      let jumps = 0
+      for (let i = 1; i < W.samples.length; i++) {
+        const dt = (W.samples[i].ms - W.samples[i - 1].ms) / 1000
+        for (const [nm, p] of W.samples[i].bots) { const q = W.samples[i - 1].bots.get(nm); if (q && Math.hypot(p.x - q.x, p.y - q.y) > Math.max(0.6, 8 * dt)) jumps++ }
+      }
+      assert.equal(jumps, 0, `${name}: nobody jumps in a window`)
+    }
+  }
+})
+
+test('the room does not depend on how often it is looked at: every 83 ms, 250 ms, 1 s or 4 s, the same room at the same instant', () => {
+  const instants = []
+  for (let t = 0; t <= 20 * 60_000; t += 1000) instants.push(t)
+  const base = openWindow({ openMs: 0, endMs: 20 * 60_000, at: instants, frameMs: 83 })
+  for (const [frameMs, lookMs, phase] of [[250, 1000, 0], [1000, 1000, 0], [83, 4000, 0], [500, 3000, 700]]) {
+    const w = openWindow({ openMs: 0, endMs: 20 * 60_000, at: instants, frameMs, lookMs, phase })
+    for (const t of instants) assert.ok(cmp(base.at.get(t), w.at.get(t)), `frames ${frameMs} ms, looks ${lookMs} ms: the same room at ${t / 1000} s`)
+  }
+})
+
+test('a page that comes back (hidden, reduced motion, sober mode left) works the room out again and shows what the other window shows', () => {
+  const instants = []
+  for (let t = 0; t <= 10 * 60_000; t += 1000) instants.push(t)
+  const A = openWindow({ openMs: 0, endMs: 10 * 60_000, at: instants })
+  // the same page, hidden from 100 s to 400 s: it comes back with nothing in memory
+  const first = openWindow({ openMs: 0, endMs: 100_000, at: instants.filter(t => t <= 100_000) })
+  const back = openWindow({ openMs: 400_000, endMs: 10 * 60_000, at: instants.filter(t => t >= 400_000) })
+  for (const t of instants) {
+    const w = t <= 100_000 ? first.at.get(t) : t >= 400_000 ? back.at.get(t) : null
+    if (w) assert.ok(cmp(A.at.get(t), w), `the same room at ${t / 1000} s`)
+  }
+})
+
+test('a bot whose card changes while one window was closed: the two windows meet again by the end of the time block', () => {
+  // A sees bot01 go to its desk at 20 s into a block and come back; B opens later and has never seen it away
+  const agents = botsOf(13, i => MIX[i % MIX.length])
+  const work = agents.map(a => (a.name === 'bot01' ? { ...a, state: 'working' } : a))
+  const t0 = 3 * 105_000
+  const instants = []
+  for (let t = t0; t <= t0 + 600_000; t += 1000) instants.push(t)
+  const A = openWindow({ openMs: t0, endMs: t0 + 600_000, at: instants, agents: work })
+  const B = openWindow({ openMs: t0 + 300_000, endMs: t0 + 600_000, at: instants, agents: work })
+  for (const t of instants) if (t >= t0 + 300_000 + 105_000) assert.ok(cmp(A.at.get(t), B.at.get(t)), `same room at ${(t - t0) / 1000} s`)
+})
+
+test('opening a window costs one block of steps: well under 50 ms at 30 bots', () => {
+  const agents = botsOf(30, i => MIX[i % MIX.length])
+  const scene = sceneOf(agents, NOW)
+  const times = []
+  for (let k = 0; k < 9; k++) {
+    const t = performance.now()
+    roomStep(null, { agents: scene.model.agents, layout: scene.layout, nowMs: NOW + k * 31_000 + 90_000 })   // late in a block: the longest replay
+    times.push(performance.now() - t)
+  }
+  times.sort((a, b) => a - b)
+  console.log(`# opening a window at 30 bots: median ${times[4].toFixed(1)} ms, worst ${times[8].toFixed(1)} ms`)
+  assert.ok(times[4] < 50, `${times[4]} ms`)
+})
