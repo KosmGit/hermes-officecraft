@@ -398,7 +398,7 @@ test('outdoors: whatever is drawn under the room canvas in front of the room sta
           if (tx <= layout.X && ty <= layout.Y) continue   // the room itself, or what is behind it: hidden on purpose
           const j = ((y + bleed.t) * bare.w + x + bleed.l) * 4
           const c = [bare.d[j], bare.d[j + 1], bare.d[j + 2]]
-          if (c[0] + c[1] + c[2] < 200 && c[1] < c[0] + 10) hidden++   // trunk / pole tones (dark, not green)
+          if (c[0] + c[1] + c[2] < 200 && c[1] < c[0] + 10 && (c[1] < c[0] * 0.8 || c[2] > c[0])) hidden++   // trunk (brown) / pole (bluish) tones: dark, not green, and not the walk's stone in the shade of a night far from the lamps
         }
       }
       assert.ok(hidden < 12, `${nA}/${nB} ${night ? 'night' : 'day'}: ${hidden} trunk or pole pixels under the room`)

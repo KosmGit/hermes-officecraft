@@ -13027,6 +13027,7 @@ var nextProjectColor = (boards) => projectColor(PROJECT_HUES[(boards?.length || 
 
 // src/scene/layout.js
 var localeName = (p, q) => p.name.localeCompare(q.name, "en");
+var SIZE_WEIGHT = 1.5;
 function layoutScene(model) {
   const agents = model.agents || [];
   const classic = Boolean(model.classic);
@@ -13066,16 +13067,17 @@ function layoutScene(model) {
     const podsW = Math.max(...rs.map((row) => row.reduce((s, p) => s + p.w + GAP, GAP)));
     const podsD = TY + (rs.length - 1) * PITCH + TD + 1.9;
     const maxCols = classic ? 2 : Math.max(2, Math.floor((podsW - 0.4 + 2 * BLOCK_W - 0.6) / BLOCK_W));
+    let hall = null;
     for (let c = 2; c <= maxCols; c++) {
       const sh = classic ? null : loungeShape(agents.length, c, hallFront(podsD));
-      const wide2 = podsW + (classic ? LOUNGE_W : 2 * BLOCK_W + 0.4);
-      const deep = classic ? podsD : Math.max(podsD, sh.d + 1.2);
-      const score = Math.abs(Math.log(wide2 / deep / 2.6)) + (r - 1) * 0.12 + (c - 2) * 0.02;
-      if (score < bestScore) {
-        bestScore = score;
-        rows = rs;
-        shape = sh;
-      }
+      if (!hall || !classic && sh.d < hall.d) hall = sh;
+      if (classic) break;
+    }
+    const score = Math.abs(Math.log((podsW + LOUNGE_W) / podsD / 2.6)) + (r - 1) * 0.12 + (classic ? 0 : SIZE_WEIGHT * Math.log((podsW + 2 * BLOCK_W + 0.4 + Math.max(podsD, hall.d + 1.2)) / (podsW + LOUNGE_W + podsD)));
+    if (score < bestScore) {
+      bestScore = score;
+      rows = rs;
+      shape = hall;
     }
   }
   rows.forEach((row, ri) => {

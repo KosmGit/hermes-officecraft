@@ -7,6 +7,7 @@ import { seatOrder } from './seating.js'
 import { hueOfSlug, projectRanks } from './projects.js'
 
 const localeName = (p, q) => p.name.localeCompare(q.name, 'en')
+const SIZE_WEIGHT = 1.5
 
 export function layoutScene(model) {
   const agents = model.agents || []
@@ -49,13 +50,17 @@ export function layoutScene(model) {
     const podsD = TY + (rs.length - 1) * PITCH + TD + 1.9
     // a row of the hall reaches left under the islands' floor, never past the left wall
     const maxCols = classic ? 2 : Math.max(2, Math.floor((podsW - 0.4 + 2 * BLOCK_W - 0.6) / BLOCK_W))
+    let hall = null   // the hall that makes the shallowest room (the fewest corners a row that does it)
     for (let c = 2; c <= maxCols; c++) {
       const sh = classic ? null : loungeShape(agents.length, c, hallFront(podsD))
-      const wide = podsW + (classic ? LOUNGE_W : 2 * BLOCK_W + 0.4)
-      const deep = classic ? podsD : Math.max(podsD, sh.d + 1.2)
-      const score = Math.abs(Math.log(wide / deep / 2.6)) + (r - 1) * 0.12 + (c - 2) * 0.02   // slight preference for fewer rows, then fewer corners a row
-      if (score < bestScore) { bestScore = score; rows = rs; shape = sh }
+      if (!hall || (!classic && sh.d < hall.d)) hall = sh
+      if (classic) break
     }
+    // the aspect is the islands' own (what the rooms always were); on top, what the common room adds to the room counts, since the art grows
+    // with wide + deep (an isometric room): a room bigger than it must be costs its scale
+    const score = Math.abs(Math.log((podsW + LOUNGE_W) / podsD / 2.6)) + (r - 1) * 0.12   // slight preference for fewer rows
+      + (classic ? 0 : SIZE_WEIGHT * Math.log((podsW + 2 * BLOCK_W + 0.4 + Math.max(podsD, hall.d + 1.2)) / (podsW + LOUNGE_W + podsD)))
+    if (score < bestScore) { bestScore = score; rows = rs; shape = hall }
   }
   rows.forEach((row, ri) => {
     let x = GAP

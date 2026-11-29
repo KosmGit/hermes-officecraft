@@ -13,8 +13,8 @@ const src = f => readFileSync(new URL(`../../src/${f}`, import.meta.url), 'utf8'
 const GOLD = {
   'small-day': '61ac11b1d4fa815d66961829f94fb4a40fa8e9e1',
   'small-night': '18beda29a5c1b972ad201eb4563c6ecbb49ba7e9',
-  'busy-day': 'f8b5055ccc7a113af0eca526d717ad590fb41062',   // retaken when the bots that are not at work moved to the common room
-  'busy-night': '7b3fc089486730402e5a0b7c22157af7e53faa1c',
+  'busy-day': '9483af0ceefcdc7e3c06e52efc0926dc3a9ad2ce',   // retaken when the bots that are not at work moved to the common room
+  'busy-night': '8fc0e7e1efe1d7e5a8764e221084a223d4549ff5',
   'empty-day': '73c7e04fe85166e710cc423042e06ecee5761673',
   'empty-night': '7d7c617742846f848aeab2f9639e806544e397a1'
 }
