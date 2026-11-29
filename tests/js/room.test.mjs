@@ -412,3 +412,8 @@ test('nobody changes place between two looks without being seen walking: the pag
     assert.equal(hops, 0, `${n} bots: a bot at rest is on another place at the next look, never seen walking`)
   }
 })
+
+test('the page reads the room as it stands for its labels, hit boxes and zones, not the layout of the places of origin', () => {
+  const src = readFileSync(new URL('../../src/ui/OfficeScene.jsx', import.meta.url), 'utf8')
+  assert.match(src, /const roomNow = roaming && roamRef\.current\.res \? withMotion\(layout, roamRef\.current\.res\) : layout/)
+})
