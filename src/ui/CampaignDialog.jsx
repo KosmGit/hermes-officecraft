@@ -115,7 +115,7 @@ function Templates({ draft, apply, bots, colors, t, L, onClose }) {
       {/* the cards the template is going to write, each with its own bot: the roster in order (phases, chain) or the two roles (work / review, audits / summary) to start with */}
       <div className="cards">
         <div className="ch"><b id={`${id}-cards`}>{t('campaign.tpl.cards', rows.length)}</b>
-          <button type="button" className="ux-b sm ghost" data-tpl-same disabled={same} onClick={() => setChoice(c => ({ ...c, [tpl]: sameWho(rows[0].who) }))}>{t('campaign.tpl.sameBot')}</button></div>
+          <button type="button" className="ux-b sm" data-tpl-same disabled={same} onClick={() => setChoice(c => ({ ...c, [tpl]: sameWho(rows[0].who) }))}>{t('campaign.tpl.sameBot')}</button></div>
         <ol className="rows" aria-labelledby={`${id}-cards`} tabIndex={0} data-tpl-cards>
           {rows.map(r => (
             <li key={r.key} data-tpl-card={r.key}>

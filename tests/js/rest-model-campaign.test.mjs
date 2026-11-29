@@ -161,6 +161,7 @@ test('the templates panel: one menu per card (never one for all), « same bot fo
   assert.match(dlg, /data-tpl-same disabled=\{same\}/)
   assert.match(dlg, /const params = \{ n: n\[tpl\], per, who: rows\.map\(r => r\.who\) \}/)
   assert.doesNotMatch(dlg, /botSel|knobs\.map|setPick/, 'the single bot menu is gone')
+  assert.match(dlg, /templatePreview\(draft, tpl, params, how, L\), \[draft, tpl, n, per, rows, how, L\]/, 'the preview follows the per-card bots')
   assert.match(CAMPAIGN_CSS, /\.oc-cgtpl \.rows\{[^}]*max-height:min\(432px,40vh\)[^}]*overflow-y:auto/)
   for (const code of ['en', 'fr', 'es']) {
     const tpl = messages[code].campaign.tpl

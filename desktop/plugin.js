@@ -18199,7 +18199,7 @@ function Templates({ draft, apply, bots, colors, t, L, onClose }) {
     /* @__PURE__ */ jsxs10("div", { className: "cards", children: [
       /* @__PURE__ */ jsxs10("div", { className: "ch", children: [
         /* @__PURE__ */ jsx11("b", { id: `${id}-cards`, children: t("campaign.tpl.cards", rows.length) }),
-        /* @__PURE__ */ jsx11("button", { type: "button", className: "ux-b sm ghost", "data-tpl-same": true, disabled: same3, onClick: () => setChoice((c) => ({ ...c, [tpl]: sameWho(rows[0].who) })), children: t("campaign.tpl.sameBot") })
+        /* @__PURE__ */ jsx11("button", { type: "button", className: "ux-b sm", "data-tpl-same": true, disabled: same3, onClick: () => setChoice((c) => ({ ...c, [tpl]: sameWho(rows[0].who) })), children: t("campaign.tpl.sameBot") })
       ] }),
       /* @__PURE__ */ jsx11("ol", { className: "rows", "aria-labelledby": `${id}-cards`, tabIndex: 0, "data-tpl-cards": true, children: rows.map((r) => /* @__PURE__ */ jsxs10("li", { "data-tpl-card": r.key, children: [
         /* @__PURE__ */ jsx11("span", { className: "nm", title: r.title, children: r.title }),
