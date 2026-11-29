@@ -35,7 +35,7 @@ export const SCENE_CSS = `
 .oc-sti{display:block;width:9px;height:9px}
 /* a resting bot has no sign in its label (its "zz" is drawn in the scene): the empty dot takes no room in a full label; a folded label (only its dot) stays as a small plain dot, not a big empty disc */
 .oc-dot:empty{display:none}
-.oc-dense .oc-station .oc-chip > .oc-dot:empty,.oc-station[data-fold]:not(:hover):not(:focus-visible):not([aria-pressed="true"]) .oc-chip > .oc-dot:empty{display:inline-flex;width:5px;height:5px}
+.oc-dense .oc-station:not([aria-pressed="true"]) .oc-chip > .oc-dot:empty,.oc-station[data-fold]:not(:hover):not(:focus-visible):not([aria-pressed="true"]) .oc-chip > .oc-dot:empty{display:inline-flex;width:5px;height:5px}
 .oc-station:hover .oc-chip > .oc-dot:empty,.oc-station:focus-visible .oc-chip > .oc-dot:empty{display:none!important}
 /* the agent's head, cut from its sprite */
 .oc-station .oc-chip .oc-nm{min-width:0;max-width:132px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
