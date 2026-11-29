@@ -424,3 +424,17 @@ test('a walker\'s label moves to its goal and hides in the same render: never sh
   const glue = src.slice(src.indexOf('const roomStepInto = useCallback'), src.indexOf('}, [])', src.indexOf('const roomStepInto = useCallback')))
   assert.match(glue, /if \(r\.shown !== out\.key\) \{[^}]*setRoomKey\(out\.key\)[^}]*setWalkers\(out\.names\)[^}]*\}/)
 })
+
+test('a page back after an hour hidden works the room out from its time block, not step by step through the hour', () => {
+  const agents = botsOf(30, i => MIX[i % MIX.length])
+  const scene = sceneOf(agents, NOW)
+  let out = roomStep(null, { agents: scene.model.agents, layout: scene.layout, nowMs: NOW })
+  for (let ms = 1000; ms <= 20_000; ms += 1000) out = roomStep(out.state, { agents: scene.model.agents, layout: scene.layout, nowMs: NOW + ms })
+  const t = performance.now()
+  const back = roomStep(out.state, { agents: scene.model.agents, layout: scene.layout, nowMs: NOW + 20_000 + 3_600_000 })
+  const ms = performance.now() - t
+  // stepping through the hour costs seconds at 30 bots (3 600 steps); one block of steps, a few tens of milliseconds
+  assert.ok(ms < 600, `${ms.toFixed(0)} ms to come back`)
+  const fresh = roomStep(null, { agents: scene.model.agents, layout: scene.layout, nowMs: NOW + 20_000 + 3_600_000 })
+  assert.equal(back.key, fresh.key, 'and it shows the room a page opened now shows')
+})
