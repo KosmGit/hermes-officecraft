@@ -14028,6 +14028,7 @@ var STAY_SPAN = 2e4;
 var BACK_LATEST = 75e3;
 var SPEED = 2.4;
 var WALK_MAX_S = 6.5;
+var WALK_MIN_S = 1.6;
 var CLEAR = 0.45;
 var ACTIVITY = Object.freeze({ sofa: null, console: "console", table: "eat", bean: "read", arm: "board", foosball: "foosball", coffee: "coffee" });
 var POSES = Object.freeze(["walk", "console", "eat", "read", "board", "foosball", "coffee", "nap", "doze"]);
@@ -14498,7 +14499,7 @@ function advance(ctx, before, nowMs, night) {
     if (!route && sure) route = routeOf2(g, from, dest, dynFor(a.name, "room", dest)) || routeOf2(g, from, dest, dynFor(a.name, "bots", dest)) || routeOf2(g, from, dest, null);
     if (!route) return null;
     const m = measure(route);
-    const speed = Math.max(SPEED, m.len / WALK_MAX_S);
+    const speed = Math.max(Math.min(SPEED, m.len / WALK_MIN_S), m.len / WALK_MAX_S) || SPEED;
     return { ...b, walk: { ...m, start: nowMs, speed, to: toSpot, kind, cells: cellsOf(g, route) } };
   };
   const nearestFree = (a, from) => {

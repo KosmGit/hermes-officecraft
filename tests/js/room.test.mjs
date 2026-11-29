@@ -388,3 +388,27 @@ test('a presence that changes between two steps of the planner: the bot is drawn
     assert.ok(Math.hypot(q.x - was.x, q.y - was.y) < 3, 'from where it was drawn')
   }
 })
+
+test('nobody changes place between two looks without being seen walking: the page looks once a second, a walk lasts longer than that', () => {
+  for (const n of [13, 30]) {
+    const agents = botsOf(n, i => MIX[i % MIX.length])
+    const scene = sceneOf(agents, NOW)
+    let room = null
+    let last = null
+    let hops = 0
+    let walks = 0
+    for (let ms = 437; ms <= 15 * 60_000; ms += 1000) {   // the looks only, off the ticks
+      const out = roomStep(room, { agents: scene.model.agents, layout: scene.layout, nowMs: NOW + ms })
+      room = out.state
+      for (const [name, p] of out.res.bots) {
+        const q = last?.get(name)
+        if (!q) continue
+        if (p.walking && !q.walking) walks++
+        if (!p.walking && !q.walking && Math.hypot(p.x - q.x, p.y - q.y) > 1e-9) hops++
+      }
+      last = out.res.bots
+    }
+    assert.ok(walks >= 20, `${walks} walks seen (${n} bots)`)
+    assert.equal(hops, 0, `${n} bots: a bot at rest is on another place at the next look, never seen walking`)
+  }
+})

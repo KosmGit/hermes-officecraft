@@ -46,6 +46,8 @@ const BACK_LATEST = 75_000
 /** Walking speed (tiles a second) and the longest a walk may last (s): a long way is walked faster. */
 export const SPEED = 2.4
 const WALK_MAX_S = 6.5
+/** The shortest a walk lasts (s): the page looks once a second while nobody walks, a shorter hop would be over before it is seen (a jump). */
+export const WALK_MIN_S = 1.6
 /** How near (tiles) a walker passes a bot at rest. */
 export const CLEAR = 0.45
 
@@ -540,7 +542,7 @@ function advance(ctx, before, nowMs, night) {
     if (!route && sure) route = routeOf(g, from, dest, dynFor(a.name, 'room', dest)) || routeOf(g, from, dest, dynFor(a.name, 'bots', dest)) || routeOf(g, from, dest, null)
     if (!route) return null
     const m = measure(route)
-    const speed = Math.max(SPEED, m.len / WALK_MAX_S)
+    const speed = Math.max(Math.min(SPEED, m.len / WALK_MIN_S), m.len / WALK_MAX_S) || SPEED   // a way of no length: over at once
     return { ...b, walk: { ...m, start: nowMs, speed, to: toSpot, kind, cells: cellsOf(g, route) } }
   }
   const nearestFree = (a, from) => {
