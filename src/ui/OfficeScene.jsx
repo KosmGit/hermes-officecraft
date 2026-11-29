@@ -8,7 +8,7 @@ import { badgeTip, clockText } from '../core/tips.js'
 import { outfitSource } from '../core/llm.js'
 import { posterTip } from '../core/wallart.js'
 import { createTicker, shouldAnimate } from '../core/ticker.js'
-import { anchors, backingOf, bleedOf, boardAnchors, buildBackdrop, buildBase, decorMap, dimOf, drawScene, hotspots, labelOf, layoutScene, liftOf, needsAnimation, placeLabels, project, roleOf, spriteBoxes, toSceneModel, upscale, wanderStep, withMotion } from '../scene/index.js'
+import { anchors, backingOf, bleedOf, boardAnchors, buildBackdrop, buildBase, decorMap, dimOf, drawScene, hotspots, labelOf, layoutScene, liftOf, needsAnimation, placeLabels, project, roleOf, roomStep, spriteBoxes, toSceneModel, upscale } from '../scene/index.js'
 import { TW2 } from '../scene/constants.js'
 import { pileTip } from '../scene/pile.js'
 import { Ring } from './icons.jsx'
@@ -198,14 +198,14 @@ export function OfficeScene({ office, profiles, nowMs, night, selected, onSelect
   const stageRef = useRef(null)
   const canvasRef = useRef(null)
   const hudRef = useRef(null)
-  // one step of the common room (src/scene/wander.js) into `r`: the layout it makes, the key of where everybody stands, the names of the walkers
-  const roomStep = useCallback((cur, r) => {
-    const res = wanderStep(cur.model.agents, cur.layout, Date.now(), r.layout === cur.layout ? r.prev : null, { night: Boolean(cur.model.night) })
-    r.prev = res.prev
-    r.eff = withMotion(cur.layout, res)
+  // one step of the common room (src/scene/room.js) into `r`: its memory (it outlives the layout, which is rebuilt every minute), the layout it makes, the key of where everybody stands, the names of the walkers
+  const roomStepInto = useCallback((cur, r) => {
+    const out = roomStep(r.state, { agents: cur.model.agents, layout: cur.layout, nowMs: Date.now(), night: Boolean(cur.model.night) })
+    r.state = out.state
+    r.eff = out.eff
     r.layout = cur.layout
-    r.key = res.key
-    r.names = res.walkers.map(w => w.name).sort().join('|')
+    r.key = out.key
+    r.names = out.names
   }, [])
   const accentRef = useRef(null)
   const baseRef = useRef({ key: '', base: null })
@@ -216,7 +216,7 @@ export function OfficeScene({ office, profiles, nowMs, night, selected, onSelect
   const visible = usePageVisible()
   const reduced = motionReduced(motion, useMedia('(prefers-reduced-motion: reduce)'))
   const animatedRef = useRef(0)
-  const roamRef = useRef({ prev: null, eff: null, layout: null, key: '', names: '' })   // the common room's walkers (src/scene/wander.js): what the last step said
+  const roamRef = useRef({ state: null, eff: null, layout: null, key: '', names: '' })   // the common room's walkers (src/scene/wander.js): what the last step said
   const [walkers, setWalkers] = useState('')   // the names of the bots that walk now (their label waits for them at the goal)
   const [tip, setTip] = useState(null)   // { id, x, top, bottom } in stage pixels: the tooltip being shown (hover or focus)
 
@@ -317,8 +317,8 @@ export function OfficeScene({ office, profiles, nowMs, night, selected, onSelect
     const accent = (accentRef.current && readAccent(accentRef.current)) || undefined
     // the room as it stands this instant (a step of the planner, pure: the clock is read here); not roaming: the layout as it is, everyone on their place
     const r = roamRef.current
-    if (cur.roaming) roomStep(cur, r)
-    else if (r.prev) { r.prev = null; r.eff = null; r.layout = null; r.key = '' }
+    if (cur.roaming) roomStepInto(cur, r)
+    else if (r.state) { r.state = null; r.eff = null; r.layout = null; r.key = ''; r.names = '' }
     const drawn = cur.roaming && r.eff && r.layout === cur.layout ? r.eff : cur.layout
     const px = drawScene(drawn, baseRef.current.base, { ...cur.model, markers: false, selected: cur.selected, accent: accent || cur.model.accent, dim: cur.dim }, frame, { reuse: true })   // blit copies it before the next frame
     blit(cv, px.d, cur.layout.W, cur.layout.H, artStore)
@@ -341,7 +341,7 @@ export function OfficeScene({ office, profiles, nowMs, night, selected, onSelect
       if (document.hidden) return
       const r = roamRef.current
       const was = r.key
-      roomStep(live.current, r)
+      roomStepInto(live.current, r)
       const now = r.names
       setWalkers(prev => (prev === now ? prev : now))
       if (!now && r.key !== was) paint(frameRef.current)

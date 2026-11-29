@@ -15689,6 +15689,36 @@ function drawScene(layout2, base, model, frame = 0, opts = null) {
   return { W: layout2.W, H: layout2.H, d: px.d };
 }
 
+// src/scene/room.js
+function geometrySig(layout2, season = null) {
+  const g = gridOf(layout2, season);
+  const round = (n) => Math.round(n * 1e3) / 1e3;
+  return JSON.stringify([
+    g.nx,
+    g.ny,
+    obstacles(layout2, season).map((b) => b.map(round)),
+    (layout2.lounge.spots || []).map((s) => [s.id, round(s.x), round(s.y), s.kind, s.seat])
+  ]);
+}
+function carryOver(prev, layout2) {
+  const have = new Set((layout2.lounge.spots || []).map((s) => s.id));
+  const bots = /* @__PURE__ */ new Map();
+  for (const [name, b] of prev.bots) {
+    if (b.walk) {
+      if (b.walk.to === "desk") bots.set(name, { at: "desk", spot: null, block: b.block, face: b.face });
+      else if (have.has(b.walk.to)) bots.set(name, { ...b, at: "lounge", spot: b.walk.to, walk: void 0 });
+    } else if (b.at === "desk" || b.spot && have.has(b.spot)) bots.set(name, b);
+  }
+  return { ...prev, bots };
+}
+function roomStep(state2, { agents, layout: layout2, nowMs, night = false }) {
+  const sig = geometrySig(layout2);
+  let prev = state2?.prev || null;
+  if (prev && state2.sig !== sig) prev = carryOver(prev, layout2);
+  const res = wanderStep(agents, layout2, nowMs, prev, { night: Boolean(night) });
+  return { state: { prev: res.prev, sig }, res, eff: withMotion(layout2, res), key: res.key, names: res.walkers.map((w) => w.name).sort().join("|") };
+}
+
 // src/scene/portrait.js
 var FACE_SIZE = 14;
 function face(a) {
@@ -22219,13 +22249,13 @@ function OfficeScene({ office, profiles, nowMs, night, selected, onSelect, onOpe
   const stageRef = useRef20(null);
   const canvasRef = useRef20(null);
   const hudRef = useRef20(null);
-  const roomStep = useCallback7((cur, r) => {
-    const res = wanderStep(cur.model.agents, cur.layout, Date.now(), r.layout === cur.layout ? r.prev : null, { night: Boolean(cur.model.night) });
-    r.prev = res.prev;
-    r.eff = withMotion(cur.layout, res);
+  const roomStepInto = useCallback7((cur, r) => {
+    const out = roomStep(r.state, { agents: cur.model.agents, layout: cur.layout, nowMs: Date.now(), night: Boolean(cur.model.night) });
+    r.state = out.state;
+    r.eff = out.eff;
     r.layout = cur.layout;
-    r.key = res.key;
-    r.names = res.walkers.map((w) => w.name).sort().join("|");
+    r.key = out.key;
+    r.names = out.names;
   }, []);
   const accentRef = useRef20(null);
   const baseRef = useRef20({ key: "", base: null });
@@ -22236,7 +22266,7 @@ function OfficeScene({ office, profiles, nowMs, night, selected, onSelect, onOpe
   const visible = usePageVisible();
   const reduced = motionReduced(motion, useMedia("(prefers-reduced-motion: reduce)"));
   const animatedRef = useRef20(0);
-  const roamRef = useRef20({ prev: null, eff: null, layout: null, key: "", names: "" });
+  const roamRef = useRef20({ state: null, eff: null, layout: null, key: "", names: "" });
   const [walkers, setWalkers] = useState19("");
   const [tip, setTip] = useState19(null);
   useLayoutEffect8(() => {
@@ -22320,12 +22350,13 @@ function OfficeScene({ office, profiles, nowMs, night, selected, onSelect, onOpe
     if (baseRef.current.key !== key) baseRef.current = { key, base: buildBase(cur.layout, cur.model) };
     const accent = accentRef.current && readAccent(accentRef.current) || void 0;
     const r = roamRef.current;
-    if (cur.roaming) roomStep(cur, r);
-    else if (r.prev) {
-      r.prev = null;
+    if (cur.roaming) roomStepInto(cur, r);
+    else if (r.state) {
+      r.state = null;
       r.eff = null;
       r.layout = null;
       r.key = "";
+      r.names = "";
     }
     const drawn = cur.roaming && r.eff && r.layout === cur.layout ? r.eff : cur.layout;
     const px = drawScene(drawn, baseRef.current.base, { ...cur.model, markers: false, selected: cur.selected, accent: accent || cur.model.accent, dim: cur.dim }, frame, { reuse: true });
@@ -22347,7 +22378,7 @@ function OfficeScene({ office, profiles, nowMs, night, selected, onSelect, onOpe
       if (document.hidden) return;
       const r = roamRef.current;
       const was = r.key;
-      roomStep(live.current, r);
+      roomStepInto(live.current, r);
       const now = r.names;
       setWalkers((prev) => prev === now ? prev : now);
       if (!now && r.key !== was) paint(frameRef.current);
