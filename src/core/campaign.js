@@ -438,8 +438,10 @@ const clampN = (v, lim) => Math.max(lim.min, Math.min(lim.max, Math.round(Number
 const EN = { step: n => `Step ${n}`, review: n => `Review of step ${n}`, audit: n => `Audit ${n}`, synth: () => 'Synthesis', card: n => `Card ${n}`, phase: k => `Phase ${k}`, phaseCard: (k, n) => `Phase ${k}, card ${n}` }
 
 /**
- * The cards a template writes. `params` = { n, per, bots: { dev, review, audit, synth, work, chain } }: each is a bot name FROM THE ROSTER
- * (a list for `work` and `chain`, cycled). `L` = the page's wording of the titles (the pure default is English). Returns { phases, cards }:
+ * The cards a template writes. `params` = { n, per, who, bots: { dev, review, audit, synth, work, chain } }: `who` is one bot name per card,
+ * in the order of the cards (a card with no name in the list falls back to the role below); each role is a bot name FROM THE ROSTER
+ * (a list for `work` and `chain`, cycled). `L` = the page's wording of the titles (the pure default is English). Returns { phases, cards, keys }
+ * (`keys`: one stable key per card, `d1` `r1` `a2` `s` `p0.1` `c3`, to keep a pick on its card when the numbers change):
  *   devreview  N steps: a work card, then its review, the next step after the review (a chain of 2N cards);
  *   audit      N parallel audits, then one synthesis card that waits for all of them (N + 1 cards);
  *   phases     N phases of `per` parallel cards, a guard before every phase after the first (you launch phase by phase);
@@ -454,21 +456,23 @@ export function templateCards(id, params, L = EN) {
   const list = x => (Array.isArray(x) ? x : [x]).filter(Boolean)
   const cycle = (x, i) => { const l = list(x); return l.length ? l[i % l.length] : '' }
   const cards = []
+  const keys = []
+  const named = Array.isArray(params?.who) ? params.who : null   // one bot per card, in the order of the cards: wins over the roles
   let seq = 0
-  const make = (phase, who, title, parents) => { seq += 1; const c = { ...blank(`t${seq}`, phase, who), title, parents }; cards.push(c); return c.id }
+  const make = (phase, who, title, parents, key) => { const at = seq; seq += 1; const c = { ...blank(`t${seq}`, phase, (typeof named?.[at] === 'string' && named[at]) || who), title, parents }; cards.push(c); keys.push(key); return c.id }
   if (id === 'devreview') {
     let prev = HEAD
     for (let i = 1; i <= n; i++) {
-      const d = make(0, cycle(b.dev, 0), L.step(i), [prev])
-      prev = make(0, cycle(b.review, 0), L.review(i), [d])
+      const d = make(0, cycle(b.dev, 0), L.step(i), [prev], `d${i}`)
+      prev = make(0, cycle(b.review, 0), L.review(i), [d], `r${i}`)
     }
-    return { phases: [], cards }
+    return { phases: [], cards, keys }
   }
   if (id === 'audit') {
     const audits = []
-    for (let i = 1; i <= n; i++) audits.push(make(0, cycle(b.audit, i - 1), L.audit(i), [HEAD]))
-    make(0, cycle(b.synth, 0), L.synth(), audits)
-    return { phases: [], cards }
+    for (let i = 1; i <= n; i++) audits.push(make(0, cycle(b.audit, i - 1), L.audit(i), [HEAD], `a${i}`))
+    make(0, cycle(b.synth, 0), L.synth(), audits, 's')
+    return { phases: [], cards, keys }
   }
   if (id === 'phases') {
     const per = clampN(params?.per, tpl.per)
@@ -476,13 +480,39 @@ export function templateCards(id, params, L = EN) {
     let k = 0
     for (let p = 0; p < n; p++) {
       names.push(L.phase(letter(p)))
-      for (let i = 1; i <= per; i++) { make(p, cycle(b.work, k), L.phaseCard(letter(p), i), p === 0 ? [HEAD] : []); k += 1 }
+      for (let i = 1; i <= per; i++) { make(p, cycle(b.work, k), L.phaseCard(letter(p), i), p === 0 ? [HEAD] : [], `p${p}.${i}`); k += 1 }
     }
-    return { phases: names, cards }
+    return { phases: names, cards, keys }
   }
   let prev = HEAD
-  for (let i = 1; i <= n; i++) prev = make(0, cycle(b.chain, i - 1), L.card(i), [prev])
-  return { phases: [], cards }
+  for (let i = 1; i <= n; i++) prev = make(0, cycle(b.chain, i - 1), L.card(i), [prev], `c${i}`)
+  return { phases: [], cards, keys }
+}
+
+/**
+ * The bots a template starts with, from the roster: the dev / review and audit / synthesis templates keep their two roles (the first
+ * bot works, the second reviews or sums up; one bot alone does both); phases and chain take the roster in order, card after card,
+ * round and round, so a work of several cards starts as a work of several bots.
+ */
+const startRoles = roster => ({ dev: roster[0], review: roster[1] ?? roster[0], audit: [roster[0]], synth: roster[1] ?? roster[0], work: roster, chain: roster })
+
+/** What the user picked by hand: `manual` = { card key: bot }, `all` = one bot for every card ('' = none). */
+export const NO_CHOICE = Object.freeze({ all: '', manual: Object.freeze({}) })
+export const chooseWho = (choice, key, bot) => ({ all: choice?.all || '', manual: { ...(choice?.manual || {}), [key]: bot } })
+/** « Same bot for all »: one bot on every card, the hand-picked ones included. */
+export const sameWho = bot => ({ all: bot, manual: {} })
+
+/**
+ * The rows of a template's panel: one per card it will write, in order, each with its own bot.
+ * `params` = { n, per, roster }; `choice` = what was picked by hand (a pick is kept by the card's KEY, `d1` `r1` `p0.2` `c3`, so it stays
+ * on its card when the numbers change and is simply dropped with its card; a pick that left the roster is ignored).
+ * -> [{ key, title, who }]; `who` of every row, in order, is what `templateCards` takes as `params.who`.
+ */
+export function templateRows(id, params, choice = NO_CHOICE, L = EN) {
+  const roster = (params?.roster || []).filter(Boolean)
+  const base = templateCards(id, { n: params?.n, per: params?.per, bots: startRoles(roster) }, L)
+  const ok = bot => (typeof bot === 'string' && bot && roster.includes(bot) ? bot : '')
+  return base.cards.map((c, i) => ({ key: base.keys[i], title: c.title, who: ok(choice?.manual?.[base.keys[i]]) || ok(choice?.all) || c.who }))
 }
 
 /**

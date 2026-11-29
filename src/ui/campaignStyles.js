@@ -72,6 +72,15 @@ export const CAMPAIGN_CSS = `
 .oc-cgmini .mg{stroke:${ORANGE};stroke-width:2;stroke-dasharray:4 3}
 .oc-cgtpl .knobs{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end}
 .oc-cgtpl .knobs .oc-dg-fl{min-width:120px}
+/* the cards the template writes, a bot menu on each; they fill the width in columns and the list scrolls inside the panel past ~12 rows' height, never the page */
+.oc-cgtpl .cards{display:flex;flex-direction:column;gap:8px}
+.oc-cgtpl .cards .ch{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:32px}
+.oc-cgtpl .cards .ch b{font-size:12px;font-weight:600}
+.oc-cgtpl .rows{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:4px 16px;max-height:min(432px,40vh);overflow-y:auto;overscroll-behavior:contain}
+.oc-cgtpl .rows:focus-visible{${RING_FOCUS}}
+.oc-cgtpl .rows li{display:grid;grid-template-columns:minmax(0,1fr) minmax(112px,144px);align-items:center;gap:8px;min-height:32px}
+.oc-cgtpl .rows .nm{min-width:0;font-size:12px;overflow-wrap:anywhere}
+.oc-cgtpl .rows select{width:100%}
 .oc-cgtpl .ft{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
 .oc-cgtpl .ft small{flex:1 1 200px;min-width:0;font-size:12px}
 /* view switch (narrow window) */

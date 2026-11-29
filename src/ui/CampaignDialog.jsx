@@ -1,9 +1,9 @@
 import { Fragment, useCallback, useEffect, useId, useMemo, useReducer, useRef, useState } from 'react'
 
 import {
-  HEAD, MAX_BODY, MAX_GOAL, MAX_NAME, MAX_TITLE, MAX_WORK_CARDS, TEMPLATES, addCard, addGuard, addPhase, applyTemplate, codes, createdOf, draftIsEmpty,
+  HEAD, MAX_BODY, MAX_GOAL, MAX_NAME, MAX_TITLE, MAX_WORK_CARDS, NO_CHOICE, TEMPLATES, addCard, addGuard, addPhase, applyTemplate, codes, createdOf, draftIsEmpty,
   draftIssues, draftNotes, duplicateCard, effective, eligibleParents, guardTitle, initialWindow, isGuard, keepSession, letter, newDraft, patchCard, recallSession, removeCard, removeLastPhase,
-  renamePhase, clearSession, missingParts, slugState, slugify, summary, templateCards, templatePreview, toggleParent, windowReducer, workCards
+  renamePhase, chooseWho, clearSession, missingParts, sameWho, slugState, slugify, summary, templateCards, templatePreview, templateRows, toggleParent, windowReducer, workCards
 } from '../core/campaign.js'
 import { depthOf } from '../core/campaignLayout.js'
 import { numberText } from '../core/format.js'
@@ -81,15 +81,13 @@ function Templates({ draft, apply, bots, colors, t, L, onClose }) {
   const [mode, setMode] = useState('append')
   const [n, setN] = useState({ devreview: 3, audit: 4, phases: 2, chain: 4 })
   const [per, setPer] = useState(2)
-  const [pick, setPick] = useState({ dev: bots[0], review: bots[1] ?? bots[0], audit: bots[0], synth: bots[1] ?? bots[0], work: bots[0], chain: bots[0] })
+  // what was picked by hand, per template and per card (kept when the numbers change, see templateRows)
+  const [choice, setChoice] = useState({})
   const spec = TEMPLATES.find(x => x.id === tpl)
-  const set = (k, v) => setPick(p => ({ ...p, [k]: v }))
-  const botSel = (k, label) => (
-    <label className="oc-dg-fl" key={k}><span className="oc-dg-lab">{label}</span>
-      <select value={pick[k]} data-tpl-bot={k} onChange={e => set(k, e.target.value)}>{bots.map(b => <option key={b} value={b}>{b}</option>)}</select></label>
-  )
-  const knobs = { devreview: [['dev', t('campaign.tpl.botDev')], ['review', t('campaign.tpl.botReview')]], audit: [['audit', t('campaign.tpl.botAudit')], ['synth', t('campaign.tpl.botSynth')]], phases: [['work', t('campaign.tpl.botWork')]], chain: [['chain', t('campaign.tpl.botChain')]] }[tpl]
-  const params = { n: n[tpl], per, bots: { dev: pick.dev, review: pick.review, audit: [pick.audit], synth: pick.synth, work: [pick.work], chain: [pick.chain] } }
+  const mine = choice[tpl] ?? NO_CHOICE
+  const rows = useMemo(() => templateRows(tpl, { n: n[tpl], per, roster: bots }, mine, L), [tpl, n, per, bots, mine, L])
+  const same = rows.every(r => r.who === rows[0]?.who)
+  const params = { n: n[tpl], per, who: rows.map(r => r.who) }
   const room = MAX_WORK_CARDS - workCards(draft).length
   // on a draft with no card there is nothing to add to or to replace: the template simply is the draft, and the result is said beside the button
   const empty = workCards(draft).length === 0
@@ -113,7 +111,21 @@ function Templates({ draft, apply, bots, colors, t, L, onClose }) {
           <input type="number" inputMode="numeric" min={spec.n.min} max={spec.n.max} value={n[tpl]} data-tpl-n onChange={e => setN(v => ({ ...v, [tpl]: e.target.value === '' ? '' : Number(e.target.value) }))} /></label>
         {tpl === 'phases' ? <label className="oc-dg-fl"><span className="oc-dg-lab">{t('campaign.tpl.per')}</span>
           <input type="number" inputMode="numeric" min={spec.per.min} max={spec.per.max} value={per} data-tpl-per onChange={e => setPer(e.target.value === '' ? '' : Number(e.target.value))} /></label> : null}
-        {knobs.map(([k, l]) => botSel(k, l))}
+      </div>
+      {/* the cards the template is going to write, each with its own bot: the roster in order (phases, chain) or the two roles (work / review, audits / summary) to start with */}
+      <div className="cards">
+        <div className="ch"><b id={`${id}-cards`}>{t('campaign.tpl.cards', rows.length)}</b>
+          <button type="button" className="ux-b sm ghost" data-tpl-same disabled={same} onClick={() => setChoice(c => ({ ...c, [tpl]: sameWho(rows[0].who) }))}>{t('campaign.tpl.sameBot')}</button></div>
+        <ol className="rows" aria-labelledby={`${id}-cards`} tabIndex={0} data-tpl-cards>
+          {rows.map(r => (
+            <li key={r.key} data-tpl-card={r.key}>
+              <span className="nm" title={r.title}>{r.title}</span>
+              <select value={r.who} aria-label={t('campaign.tpl.botOf', r.title)} data-tpl-bot={r.key} onChange={e => setChoice(c => ({ ...c, [tpl]: chooseWho(c[tpl] ?? NO_CHOICE, r.key, e.target.value) }))}>
+                {bots.map(b => <option key={b} value={b}>{b}</option>)}
+              </select>
+            </li>
+          ))}
+        </ol>
       </div>
       <div className="ft">
         {empty ? null : (

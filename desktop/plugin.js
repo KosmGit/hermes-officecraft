@@ -2054,12 +2054,12 @@ var PROVIDER_MAX = 100;
 var MODEL_MAX = 200;
 var BLANK_OR_INVISIBLE = /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u2064\u2066-\u2069\ufeff\s]/;
 var idPart = (v, max) => typeof v === "string" && v.length >= 1 && v.length <= max && !BLANK_OR_INVISIBLE.test(v) && !looksSecret(v) ? v : null;
-function cleanModelPick(pick) {
-  if (!pick || typeof pick !== "object" || Array.isArray(pick)) return null;
-  const keys = Object.keys(pick);
+function cleanModelPick(pick2) {
+  if (!pick2 || typeof pick2 !== "object" || Array.isArray(pick2)) return null;
+  const keys = Object.keys(pick2);
   if (keys.length !== 2 || !keys.includes("provider") || !keys.includes("model")) return null;
-  const provider = idPart(pick.provider, PROVIDER_MAX);
-  const model = idPart(pick.model, MODEL_MAX);
+  const provider = idPart(pick2.provider, PROVIDER_MAX);
+  const model = idPart(pick2.model, MODEL_MAX);
   return provider && model ? { provider, model } : null;
 }
 function laneModel(models, lane) {
@@ -2687,26 +2687,30 @@ function templateCards(id, params, L = EN) {
     return l.length ? l[i % l.length] : "";
   };
   const cards = [];
+  const keys = [];
+  const named = Array.isArray(params?.who) ? params.who : null;
   let seq = 0;
-  const make = (phase, who, title, parents) => {
+  const make = (phase, who, title, parents, key) => {
+    const at = seq;
     seq += 1;
-    const c = { ...blank(`t${seq}`, phase, who), title, parents };
+    const c = { ...blank(`t${seq}`, phase, typeof named?.[at] === "string" && named[at] || who), title, parents };
     cards.push(c);
+    keys.push(key);
     return c.id;
   };
   if (id === "devreview") {
     let prev2 = HEAD;
     for (let i = 1; i <= n; i++) {
-      const d = make(0, cycle(b.dev, 0), L.step(i), [prev2]);
-      prev2 = make(0, cycle(b.review, 0), L.review(i), [d]);
+      const d = make(0, cycle(b.dev, 0), L.step(i), [prev2], `d${i}`);
+      prev2 = make(0, cycle(b.review, 0), L.review(i), [d], `r${i}`);
     }
-    return { phases: [], cards };
+    return { phases: [], cards, keys };
   }
   if (id === "audit") {
     const audits = [];
-    for (let i = 1; i <= n; i++) audits.push(make(0, cycle(b.audit, i - 1), L.audit(i), [HEAD]));
-    make(0, cycle(b.synth, 0), L.synth(), audits);
-    return { phases: [], cards };
+    for (let i = 1; i <= n; i++) audits.push(make(0, cycle(b.audit, i - 1), L.audit(i), [HEAD], `a${i}`));
+    make(0, cycle(b.synth, 0), L.synth(), audits, "s");
+    return { phases: [], cards, keys };
   }
   if (id === "phases") {
     const per = clampN(params?.per, tpl.per);
@@ -2715,15 +2719,25 @@ function templateCards(id, params, L = EN) {
     for (let p = 0; p < n; p++) {
       names.push(L.phase(letter(p)));
       for (let i = 1; i <= per; i++) {
-        make(p, cycle(b.work, k), L.phaseCard(letter(p), i), p === 0 ? [HEAD] : []);
+        make(p, cycle(b.work, k), L.phaseCard(letter(p), i), p === 0 ? [HEAD] : [], `p${p}.${i}`);
         k += 1;
       }
     }
-    return { phases: names, cards };
+    return { phases: names, cards, keys };
   }
   let prev = HEAD;
-  for (let i = 1; i <= n; i++) prev = make(0, cycle(b.chain, i - 1), L.card(i), [prev]);
-  return { phases: [], cards };
+  for (let i = 1; i <= n; i++) prev = make(0, cycle(b.chain, i - 1), L.card(i), [prev], `c${i}`);
+  return { phases: [], cards, keys };
+}
+var startRoles = (roster) => ({ dev: roster[0], review: roster[1] ?? roster[0], audit: [roster[0]], synth: roster[1] ?? roster[0], work: roster, chain: roster });
+var NO_CHOICE = Object.freeze({ all: "", manual: Object.freeze({}) });
+var chooseWho = (choice, key, bot) => ({ all: choice?.all || "", manual: { ...choice?.manual || {}, [key]: bot } });
+var sameWho = (bot) => ({ all: bot, manual: {} });
+function templateRows(id, params, choice = NO_CHOICE, L = EN) {
+  const roster = (params?.roster || []).filter(Boolean);
+  const base = templateCards(id, { n: params?.n, per: params?.per, bots: startRoles(roster) }, L);
+  const ok = (bot) => typeof bot === "string" && bot && roster.includes(bot) ? bot : "";
+  return base.cards.map((c, i) => ({ key: base.keys[i], title: c.title, who: ok(choice?.manual?.[base.keys[i]]) || ok(choice?.all) || c.who }));
 }
 function applyTemplate(draft, id, params, mode = "append", L = EN) {
   const made = templateCards(id, params, L);
@@ -2769,9 +2783,9 @@ var CAMPAIGN_RESULTS = Object.freeze(["done", "refused", "failed"]);
 function readCampaign(body) {
   if (!body || typeof body !== "object" || typeof body.result !== "string") return null;
   const int2 = (v) => Number.isInteger(v) && v >= 0 ? v : null;
-  const pick = (list) => Array.isArray(list) ? list.filter((x) => x && typeof x.ref === "string" && typeof x.task === "string").map((x) => ({ ref: x.ref.slice(0, 16), task: x.task.slice(0, 64) })) : [];
+  const pick2 = (list) => Array.isArray(list) ? list.filter((x) => x && typeof x.ref === "string" && typeof x.task === "string").map((x) => ({ ref: x.ref.slice(0, 16), task: x.task.slice(0, 64) })) : [];
   const after = body.after && typeof body.after === "object" ? { blocked: int2(body.after.blocked), todo: int2(body.after.todo), ready: int2(body.after.ready), running: int2(body.after.running) } : null;
-  const guards = pick(body.guards);
+  const guards = pick2(body.guards);
   return {
     ok: body.result === "done",
     result: CAMPAIGN_RESULTS.includes(body.result) ? body.result : "failed",
@@ -2791,7 +2805,7 @@ function readCampaign(body) {
       boardArchived: body.boardArchived === true ? true : body.boardArchived === false ? false : null,
       guards,
       head: guards.find((g) => g.ref === HEAD)?.task ?? null,
-      cards: pick(body.cards),
+      cards: pick2(body.cards),
       counts: after
     }
   };
@@ -5249,12 +5263,9 @@ var en = {
       chain: { name: "Simple chain", desc: "Cards one after another." },
       n: { devreview: "Steps", audit: "Audits", phases: "Phases", chain: "Cards" },
       per: "Cards per phase",
-      botDev: "Bot for the work",
-      botReview: "Bot for the review",
-      botAudit: "Bot for the audits",
-      botSynth: "Bot for the summary",
-      botWork: "Bot for the cards",
-      botChain: "Bot for the cards",
+      cards: (n) => n === 1 ? "Card to write" : `${n} cards to write`,
+      sameBot: "Same bot for all",
+      botOf: (title) => `Bot for ${title}`,
       apply: "Apply",
       append: "Add to the end",
       replace: "Replace",
@@ -7028,12 +7039,9 @@ var es = {
       chain: { name: "Cadena simple", desc: "Tarjetas una tras otra." },
       n: { devreview: "Etapas", audit: "Auditorías", phases: "Fases", chain: "Tarjetas" },
       per: "Tarjetas por fase",
-      botDev: "Bot del trabajo",
-      botReview: "Bot de la revisión",
-      botAudit: "Bot de las auditorías",
-      botSynth: "Bot de la síntesis",
-      botWork: "Bot de las tarjetas",
-      botChain: "Bot de las tarjetas",
+      cards: (n) => n === 1 ? "Tarjeta por escribir" : `${n} tarjetas por escribir`,
+      sameBot: "El mismo bot para todas",
+      botOf: (title) => `Bot para ${title}`,
       apply: "Aplicar",
       append: "Añadir al final",
       replace: "Reemplazar",
@@ -8808,12 +8816,9 @@ var fr = {
       chain: { name: "Chaîne simple", desc: "Des cartes l’une après l’autre." },
       n: { devreview: "Étapes", audit: "Audits", phases: "Phases", chain: "Cartes" },
       per: "Cartes par phase",
-      botDev: "Bot du travail",
-      botReview: "Bot de la revue",
-      botAudit: "Bot des audits",
-      botSynth: "Bot de la synthèse",
-      botWork: "Bot des cartes",
-      botChain: "Bot des cartes",
+      cards: (n) => n === 1 ? "Carte à écrire" : `${n} cartes à écrire`,
+      sameBot: "Même bot pour toutes",
+      botOf: (title) => `Bot pour ${title}`,
       apply: "Appliquer",
       append: "Ajouter à la fin",
       replace: "Remplacer",
@@ -11886,7 +11891,7 @@ var heldPhaseGuard = (board, t) => Boolean(t.guard && !t.head && t.campaign && b
 function topStats(office) {
   const agents = office?.agents || [];
   const boards = office?.boards || [];
-  const sum = (pick) => boardsKnown(office) ? boards.reduce((n, b) => n + pick(b), 0) : null;
+  const sum = (pick2) => boardsKnown(office) ? boards.reduce((n, b) => n + pick2(b), 0) : null;
   return {
     agents: agents.length,
     working: agents.filter((a) => a.state === "working").length,
@@ -17363,6 +17368,15 @@ var CAMPAIGN_CSS = `
 .oc-cgmini .mg{stroke:${ORANGE2};stroke-width:2;stroke-dasharray:4 3}
 .oc-cgtpl .knobs{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end}
 .oc-cgtpl .knobs .oc-dg-fl{min-width:120px}
+/* the cards the template writes, a bot menu on each; they fill the width in columns and the list scrolls inside the panel past ~12 rows' height, never the page */
+.oc-cgtpl .cards{display:flex;flex-direction:column;gap:8px}
+.oc-cgtpl .cards .ch{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:32px}
+.oc-cgtpl .cards .ch b{font-size:12px;font-weight:600}
+.oc-cgtpl .rows{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:4px 16px;max-height:min(432px,40vh);overflow-y:auto;overscroll-behavior:contain}
+.oc-cgtpl .rows:focus-visible{${RING_FOCUS}}
+.oc-cgtpl .rows li{display:grid;grid-template-columns:minmax(0,1fr) minmax(112px,144px);align-items:center;gap:8px;min-height:32px}
+.oc-cgtpl .rows .nm{min-width:0;font-size:12px;overflow-wrap:anywhere}
+.oc-cgtpl .rows select{width:100%}
 .oc-cgtpl .ft{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
 .oc-cgtpl .ft small{flex:1 1 200px;min-width:0;font-size:12px}
 /* view switch (narrow window) */
@@ -17689,7 +17703,7 @@ function ModelPicker({ opts, model, provider, onChange, invalid = false, describ
   const matches = useMemo3(() => shown ? filterModels(shown.models, query) : [], [shown, query]);
   const view = matches.slice(0, MODELS_SHOWN);
   const optId = (i) => `${id}-o${i}`;
-  const pick = (m) => onChange({ model: m.id, provider: shown.slug });
+  const pick2 = (m) => onChange({ model: m.id, provider: shown.slug });
   useEffect8(() => {
     setActive(0);
   }, [query, shown?.slug]);
@@ -17711,7 +17725,7 @@ function ModelPicker({ opts, model, provider, onChange, invalid = false, describ
       setActive(Math.max(0, view.length - 1));
     } else if (e.key === "Enter") {
       e.preventDefault();
-      if (view[active]) pick(view[active]);
+      if (view[active]) pick2(view[active]);
     }
   };
   return /* @__PURE__ */ jsxs8("div", { className: "oc-mp", "data-model-picker": true, "data-model-state": opts.state, children: [
@@ -17785,7 +17799,7 @@ function ModelPicker({ opts, model, provider, onChange, invalid = false, describ
                 "data-model": m.id,
                 className: `oc-mp-opt${on ? " on" : ""}${i === active ? " act" : ""}`,
                 onMouseDown: (e) => e.preventDefault(),
-                onClick: () => pick(m),
+                onClick: () => pick2(m),
                 children: [
                   /* @__PURE__ */ jsx9("span", { className: "oc-mp-name", children: m.name && m.name !== m.id ? /* @__PURE__ */ jsxs8(Fragment4, { children: [
                     /* @__PURE__ */ jsx9("b", { children: m.name }),
@@ -18150,15 +18164,12 @@ function Templates({ draft, apply, bots, colors, t, L, onClose }) {
   const [mode, setMode] = useState10("append");
   const [n, setN] = useState10({ devreview: 3, audit: 4, phases: 2, chain: 4 });
   const [per, setPer] = useState10(2);
-  const [pick, setPick] = useState10({ dev: bots[0], review: bots[1] ?? bots[0], audit: bots[0], synth: bots[1] ?? bots[0], work: bots[0], chain: bots[0] });
+  const [choice, setChoice] = useState10({});
   const spec = TEMPLATES.find((x) => x.id === tpl);
-  const set = (k, v) => setPick((p) => ({ ...p, [k]: v }));
-  const botSel = (k, label) => /* @__PURE__ */ jsxs10("label", { className: "oc-dg-fl", children: [
-    /* @__PURE__ */ jsx11("span", { className: "oc-dg-lab", children: label }),
-    /* @__PURE__ */ jsx11("select", { value: pick[k], "data-tpl-bot": k, onChange: (e) => set(k, e.target.value), children: bots.map((b) => /* @__PURE__ */ jsx11("option", { value: b, children: b }, b)) })
-  ] }, k);
-  const knobs = { devreview: [["dev", t("campaign.tpl.botDev")], ["review", t("campaign.tpl.botReview")]], audit: [["audit", t("campaign.tpl.botAudit")], ["synth", t("campaign.tpl.botSynth")]], phases: [["work", t("campaign.tpl.botWork")]], chain: [["chain", t("campaign.tpl.botChain")]] }[tpl];
-  const params = { n: n[tpl], per, bots: { dev: pick.dev, review: pick.review, audit: [pick.audit], synth: pick.synth, work: [pick.work], chain: [pick.chain] } };
+  const mine = choice[tpl] ?? NO_CHOICE;
+  const rows = useMemo4(() => templateRows(tpl, { n: n[tpl], per, roster: bots }, mine, L), [tpl, n, per, bots, mine, L]);
+  const same3 = rows.every((r) => r.who === rows[0]?.who);
+  const params = { n: n[tpl], per, who: rows.map((r) => r.who) };
   const room = MAX_WORK_CARDS - workCards(draft).length;
   const empty = workCards(draft).length === 0;
   const how = empty ? "replace" : mode;
@@ -18183,8 +18194,17 @@ function Templates({ draft, apply, bots, colors, t, L, onClose }) {
       tpl === "phases" ? /* @__PURE__ */ jsxs10("label", { className: "oc-dg-fl", children: [
         /* @__PURE__ */ jsx11("span", { className: "oc-dg-lab", children: t("campaign.tpl.per") }),
         /* @__PURE__ */ jsx11("input", { type: "number", inputMode: "numeric", min: spec.per.min, max: spec.per.max, value: per, "data-tpl-per": true, onChange: (e) => setPer(e.target.value === "" ? "" : Number(e.target.value)) })
-      ] }) : null,
-      knobs.map(([k, l]) => botSel(k, l))
+      ] }) : null
+    ] }),
+    /* @__PURE__ */ jsxs10("div", { className: "cards", children: [
+      /* @__PURE__ */ jsxs10("div", { className: "ch", children: [
+        /* @__PURE__ */ jsx11("b", { id: `${id}-cards`, children: t("campaign.tpl.cards", rows.length) }),
+        /* @__PURE__ */ jsx11("button", { type: "button", className: "ux-b sm ghost", "data-tpl-same": true, disabled: same3, onClick: () => setChoice((c) => ({ ...c, [tpl]: sameWho(rows[0].who) })), children: t("campaign.tpl.sameBot") })
+      ] }),
+      /* @__PURE__ */ jsx11("ol", { className: "rows", "aria-labelledby": `${id}-cards`, tabIndex: 0, "data-tpl-cards": true, children: rows.map((r) => /* @__PURE__ */ jsxs10("li", { "data-tpl-card": r.key, children: [
+        /* @__PURE__ */ jsx11("span", { className: "nm", title: r.title, children: r.title }),
+        /* @__PURE__ */ jsx11("select", { value: r.who, "aria-label": t("campaign.tpl.botOf", r.title), "data-tpl-bot": r.key, onChange: (e) => setChoice((c) => ({ ...c, [tpl]: chooseWho(c[tpl] ?? NO_CHOICE, r.key, e.target.value) })), children: bots.map((b) => /* @__PURE__ */ jsx11("option", { value: b, children: b }, b)) })
+      ] }, r.key)) })
     ] }),
     /* @__PURE__ */ jsxs10("div", { className: "ft", children: [
       empty ? null : /* @__PURE__ */ jsxs10("span", { className: "oc-dg-seg", role: "group", "aria-label": t("campaign.tpl.apply"), children: [
@@ -23149,7 +23169,7 @@ function Vitrine({ open, onClose, game, office, readMs, nowMs, onPostcard, t }) 
   const byId = useMemo14(() => new Map(view.shelves.flatMap((f) => f.items).map((a) => [a.id, a])), [view]);
   const selId = picked && byId.has(picked) ? picked : view.first;
   const sel = byId.get(selId) ?? null;
-  const pick = (id) => {
+  const pick2 = (id) => {
     setPicked(id);
     const at = view.order.indexOf(id);
     if (at >= 0) setRov(at);
@@ -23196,7 +23216,7 @@ function Vitrine({ open, onClose, game, office, readMs, nowMs, onPostcard, t }) 
             /* @__PURE__ */ jsxs33("div", { className: "oc-vt-shelves", onKeyDown: onKey, children: [
               view.almost.length ? /* @__PURE__ */ jsxs33("section", { className: "oc-vt-almost", "aria-label": t("vit.almost"), children: [
                 /* @__PURE__ */ jsx37("h4", { children: t("vit.almost") }),
-                /* @__PURE__ */ jsx37("div", { className: "oc-alm-row", children: view.almost.map((a) => /* @__PURE__ */ jsx37(Almost, { a, t, onPick: () => pick(a.id) }, a.id)) })
+                /* @__PURE__ */ jsx37("div", { className: "oc-alm-row", children: view.almost.map((a) => /* @__PURE__ */ jsx37(Almost, { a, t, onPick: () => pick2(a.id) }, a.id)) })
               ] }) : null,
               view.shelves.map((f) => /* @__PURE__ */ jsxs33("section", { className: "oc-fam", "data-family": f.family, style: { "--fc": familyColor(f.family) }, "aria-label": t("game.collection.familyHead", t(`game.family.${f.family}`), t("game.collection.summary", f.unlocked, f.items.length)), children: [
                 /* @__PURE__ */ jsxs33("h4", { children: [
@@ -23212,7 +23232,7 @@ function Vitrine({ open, onClose, game, office, readMs, nowMs, onPostcard, t }) 
                   const i = view.order.indexOf(a.id);
                   return /* @__PURE__ */ jsx37(Medal, { a, t, lang: lang4, selected: a.id === selId, fresh: view.recent.has(a.id), tab: i === rov, refCb: (el) => {
                     refs.current[i] = el;
-                  }, onPick: () => pick(a.id), onFocus: () => setRov(i) }, a.id);
+                  }, onPick: () => pick2(a.id), onFocus: () => setRov(i) }, a.id);
                 }) })
               ] }, f.family))
             ] }),
@@ -24408,16 +24428,16 @@ function modelChoices(opts) {
 }
 var same2 = (a, b) => Boolean(a) && Boolean(b) && a.provider === b.provider && a.model === b.model;
 var shortModel = (id) => String(id ?? "").split("/").filter(Boolean).pop() ?? "";
-var choiceIndex = (choices, pick) => pick ? choices.findIndex((c) => same2(c, pick)) : -1;
+var choiceIndex = (choices, pick2) => pick2 ? choices.findIndex((c) => same2(c, pick2)) : -1;
 function laneSelect(state2, lane, list) {
-  const pick = cleanModelPick(state2?.settings?.models?.[lane]);
-  const idx = choiceIndex(list.choices, pick);
+  const pick2 = cleanModelPick(state2?.settings?.models?.[lane]);
+  const idx = choiceIndex(list.choices, pick2);
   const fallback = LIST_FALLBACKS.includes(list.state) ? list.state : null;
   return {
     lane,
-    pick,
-    selected: !pick ? "hermes" : idx >= 0 ? String(idx) : "stored",
-    stored: Boolean(pick) && idx < 0,
+    pick: pick2,
+    selected: !pick2 ? "hermes" : idx >= 0 ? String(idx) : "stored",
+    stored: Boolean(pick2) && idx < 0,
     fallback,
     disabled: !canChoose(state2),
     hidden: state2?.override === "unsupported"
@@ -24429,8 +24449,8 @@ function routeOf2(state2, feature) {
   if (state2?.override !== "granted") return { lane, kind: "host", provider: null, model: null };
   const said = state2.routes?.[feature];
   if (said) return said.via === "model" && said.model ? { lane, kind: "model", provider: said.provider, model: said.model } : { lane, kind: "host", provider: null, model: null };
-  const pick = laneModel(state2.settings?.models, lane);
-  return pick ? { lane, kind: "model", provider: pick.provider, model: pick.model } : { lane, kind: "host", provider: null, model: null };
+  const pick2 = laneModel(state2.settings?.models, lane);
+  return pick2 ? { lane, kind: "model", provider: pick2.provider, model: pick2.model } : { lane, kind: "host", provider: null, model: null };
 }
 function featureRow(state2, feature, failed = null) {
   const group = LLM_WORK.includes(feature) ? "work" : "decor";
@@ -24683,8 +24703,8 @@ function ModelSelect({ lane, sel, choices, busy, onPick, tipped }) {
         ...held(busy),
         "aria-describedby": `${id}-u`,
         onChange: hold(busy, (e) => {
-          const pick = pickFromValue(e.target.value, choices);
-          if (pick !== void 0) onPick(lane, pick);
+          const pick2 = pickFromValue(e.target.value, choices);
+          if (pick2 !== void 0) onPick(lane, pick2);
         }),
         children: [
           /* @__PURE__ */ jsx41("option", { value: "hermes", children: t("llm.models.hermes") }),
@@ -24920,8 +24940,8 @@ function SettingsFormLlm({ actions = null }) {
         ] })
       ] }),
       view.lists ? /* @__PURE__ */ jsxs37(Fragment22, { children: [
-        /* @__PURE__ */ jsx41(ModelSelect, { lane: "strong", sel: view.selects.strong, choices: list.choices, busy: saving, onPick: (lane, pick) => apply({ models: { [lane]: pick } }), tipped: true }),
-        /* @__PURE__ */ jsx41(ModelSelect, { lane: "light", sel: view.selects.light, choices: list.choices, busy: saving, onPick: (lane, pick) => apply({ models: { [lane]: pick } }) })
+        /* @__PURE__ */ jsx41(ModelSelect, { lane: "strong", sel: view.selects.strong, choices: list.choices, busy: saving, onPick: (lane, pick2) => apply({ models: { [lane]: pick2 } }), tipped: true }),
+        /* @__PURE__ */ jsx41(ModelSelect, { lane: "light", sel: view.selects.light, choices: list.choices, busy: saving, onPick: (lane, pick2) => apply({ models: { [lane]: pick2 } }) })
       ] }) : /* @__PURE__ */ jsx41("p", { className: "oc-sx-warn oc-lm-wide", role: "status", "data-llm-too-old": true, children: t("llm.grant.tooOld") }),
       view.needsGrant ? /* @__PURE__ */ jsxs37("div", { className: "oc-lm-grant oc-lm-wide", role: "note", "data-llm-grant": true, children: [
         /* @__PURE__ */ jsx41(SettingsIcon, { id: "lock", size: 16 }),
