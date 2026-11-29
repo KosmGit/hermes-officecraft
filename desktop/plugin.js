@@ -20855,9 +20855,9 @@ var SCENE_CSS = `
 /* the state is a 9 px pixel sign in the state's hue (src/scene/stateicons.js), not a round dot: it reads by its shape */
 .oc-dot{display:inline-flex;align-items:center;justify-content:center;width:11px;height:11px;flex:0 0 auto;color:var(--ui-text-tertiary)}
 .oc-sti{display:block;width:9px;height:9px}
-/* a resting bot has no sign in its label (its "zz" is drawn in the scene): the empty dot takes no room in a full label, and keeps its size in a folded one, which is only that dot */
+/* a resting bot has no sign in its label (its "zz" is drawn in the scene): the empty dot takes no room in a full label; a folded label (only its dot) stays as a small plain dot, not a big empty disc */
 .oc-dot:empty{display:none}
-.oc-dense .oc-station .oc-chip > .oc-dot:empty,.oc-station[data-fold]:not(:hover):not(:focus-visible):not([aria-pressed="true"]) .oc-chip > .oc-dot:empty{display:inline-flex}
+.oc-dense .oc-station .oc-chip > .oc-dot:empty,.oc-station[data-fold]:not(:hover):not(:focus-visible):not([aria-pressed="true"]) .oc-chip > .oc-dot:empty{display:inline-flex;width:5px;height:5px}
 .oc-station:hover .oc-chip > .oc-dot:empty,.oc-station:focus-visible .oc-chip > .oc-dot:empty{display:none!important}
 /* the agent's head, cut from its sprite */
 .oc-station .oc-chip .oc-nm{min-width:0;max-width:132px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

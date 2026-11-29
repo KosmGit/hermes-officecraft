@@ -15,7 +15,7 @@ test('scene label: a resting bot has no sign in its dot, every other state keeps
   assert.match(dots[0], /agent\.state === 'idle' \? null : <StateIcon state=\{agent\.state\} \/>/, 'the scene label: no sign when idle')
   assert.equal(dots[1], '<StateIcon state={agent.state} />', 'the list view: the sign is the only form of the state')
   assert.match(src('src/ui/sceneStyles.js'), /\.oc-dot:empty\{display:none\}/)
-  assert.match(SCENE_CSS, /\.oc-dense \.oc-station \.oc-chip > \.oc-dot:empty/, 'a folded label is its dot alone: it keeps its size')
+  assert.match(SCENE_CSS, /\.oc-dense \.oc-station \.oc-chip > \.oc-dot:empty/, 'a folded label is its dot alone: a small plain dot')
 })
 
 test('scene label: the accessible name still says « at rest » in words, the sign never carried it', () => {
