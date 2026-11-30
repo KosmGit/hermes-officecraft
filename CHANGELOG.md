@@ -52,6 +52,8 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Scene: a bot that works sits on the island of the card it is running; a newer card waiting for it on another project no longer
+  moves it there.
 - Notifications were no longer sent on recent Hermes versions (the sending module had moved).
 - The header no longer overflows, at any width or in any language.
 - Keyboard and screen readers: focus returns to a visible control, the More menu is a real menu, one live region.

@@ -182,8 +182,17 @@ test('without a running card, a tie goes to the first slug in alphabetical order
   assert.equal(homeOf([{ slug: 'zeta', tasks: [card('1', 'todo')] }, { slug: 'alpha', tasks: [card('2', 'todo')] }]), 'alpha')
   assert.equal(homeOf([{ slug: 'alpha', tasks: [card('1', 'todo')] }, { slug: 'zeta', tasks: [card('2', 'todo')] }]), 'alpha')
 })
-test('a newer card still wins over both rules', () => {
+test('a newer card wins when nothing runs', () => {
   assert.equal(homeOf([{ slug: 'alpha', tasks: [card('1', 'todo')] }, { slug: 'zeta', tasks: [card('2', 'todo', { createdAt: T + 60 })] }]), 'zeta')
+})
+test('a working bot sits on the board of its running card, even when a newer card waits for it on another board', () => {
+  const run = card('1', 'running', { startedAt: T })
+  const later = card('2', 'todo', { createdAt: T + 1800 })
+  assert.equal(homeOf([{ slug: 'officecraft', tasks: [run] }, { slug: 'pitchreel', tasks: [later] }]), 'officecraft')
+  assert.equal(homeOf([{ slug: 'pitchreel', tasks: [later] }, { slug: 'officecraft', tasks: [run] }]), 'officecraft')
+  // two running cards: the newest of them
+  const run2 = card('3', 'running', { startedAt: T + 600 })
+  assert.equal(homeOf([{ slug: 'alpha', tasks: [run] }, { slug: 'zeta', tasks: [run2] }, { slug: 'pitchreel', tasks: [later] }]), 'zeta')
 })
 }
 

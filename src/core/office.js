@@ -87,12 +87,13 @@ export function uniqueSlugs(boards) {
 }
 
 /**
- * The board an agent sits at = the one with their newest card; on a tie the board of their running card,
- * then the first slug in alphabetical order (never the order the boards are listed in: the seat must not flip between polls).
+ * The board an agent sits at = the board of its running card (the newest one when several run), else the one with their
+ * newest card: a card created for it on another board never moves a bot away from the work it is doing. On a tie, the
+ * first slug in alphabetical order (never the order the boards are listed in: the seat must not flip between polls).
  * seats: [{ slug, ts, running }] -> slug, or null when the agent has no card.
  */
 export function homeBoard(seats) {
-  const best = [...seats].sort((x, y) => y.ts - x.ts || Number(y.running) - Number(x.running) || x.slug.localeCompare(y.slug, 'en'))[0]
+  const best = [...seats].sort((x, y) => Number(y.running) - Number(x.running) || y.ts - x.ts || x.slug.localeCompare(y.slug, 'en'))[0]
   return best ? best.slug : null
 }
 

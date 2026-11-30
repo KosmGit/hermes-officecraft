@@ -4359,7 +4359,7 @@ function uniqueSlugs(boards) {
   });
 }
 function homeBoard(seats) {
-  const best = [...seats].sort((x, y) => y.ts - x.ts || Number(y.running) - Number(x.running) || x.slug.localeCompare(y.slug, "en"))[0];
+  const best = [...seats].sort((x, y) => Number(y.running) - Number(x.running) || y.ts - x.ts || x.slug.localeCompare(y.slug, "en"))[0];
   return best ? best.slug : null;
 }
 function buildOffice(desks, live, nowMs = Date.now()) {
