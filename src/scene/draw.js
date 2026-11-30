@@ -5,6 +5,7 @@ import { E, hslc, hx, mulc } from './color.js'
 import { DESK_Z, SEAT_Z, TD } from './constants.js'
 import { beacon, bell, extinguisher, mascot, movingBox, nightLight, pumpkin, trophyCabinetLeft, xmasTree } from './decor.js'
 import { floorProps } from './floorprops.js'
+import { BLOCKS } from './lounge.js'
 import { restPose } from './wander.js'
 import { boardGame, foosTable, laidTable, teaBar, tvCorner } from './breakroom.js'
 import { cupOff, drawPile, pileOf } from './pile.js'
@@ -133,10 +134,22 @@ export function drawScene(layout, base, model, frame = 0, opts = null) {
     if (a.name === selected) ring(w.x, w.y, a.state)
     spriteAt(a, w.x, w.y, SEAT_Z, w.facing, undefined, Boolean(model.dim) && a.home !== model.dim.project, 'walk', w.step)
   }
-  const flush = (x0 = null, y0 = null) => {
-    for (const w of walkers) if (!walked.has(w) && (x0 == null || w.x + 0.25 <= x0 || w.y + 0.25 <= y0)) { walked.add(w); drawWalker(w) }
+  // `box` = [x0, y0, x1, y1], what is about to be drawn, in tiles. The foot of a walker is behind a box when it lies at smaller x or y than the box's near
+  // corner and is not also past its far side on the other axis (then the two do not overlap on the screen): a walker that is not behind it is drawn after it.
+  // A walker that is drawn takes with it the walkers behind it that its sprite overlaps (they are drawn first: one that waited for a later piece would be drawn over it).
+  const drawBefore = w => {
+    for (const u of walkers) {
+      if (u === w) break
+      if (!walked.has(u) && Math.abs((u.x - u.y) - (w.x - w.y)) * 16 < 24 && (w.x + w.y) - (u.x + u.y) < 5.5) drawBefore(u)
+    }
+    walked.add(w)
+    drawWalker(w)
   }
-  const flushThen = (x0, y0, fn) => { flush(x0, y0); fn() }
+  const flush = (box = null) => {
+    if (opts?.trace) opts.trace(box, px.d)   // a test reads the frame between two pieces
+    for (const w of walkers) if (!walked.has(w) && (box == null || ((w.x <= box[0] || w.y <= box[1]) && !(w.x >= box[2] || w.y >= box[3])))) drawBefore(w)
+  }
+  const flushThen = (box, fn) => { flush(box); fn() }
   // the clock hands: per frame, over the baked face, so the base never depends on the minute
   drawClockHands(px, layout, model.nowMs)
   // back-wall furniture
@@ -179,7 +192,7 @@ export function drawScene(layout, base, model, frame = 0, opts = null) {
   // pods
   const dim = model.dim || null   // { boards: [slug], hall: bool }: what the project filter washes (absent = nothing)
   const dimPods = new Set(dim?.boards || [])
-  for (const p of pods) flushThen(p.x0 - 0.2, p.y0 - 0.8, () => (dimPods.has(p.b.slug) ? (fn => { const a = podArea(layout, p); washed(px, a.box, a.inFloor, night, fn) }) : (fn => fn()))(() => {
+  for (const p of pods) flushThen([p.x0 - 0.2, p.y0 - 0.8, p.x0 + p.w + 0.2, p.y0 + TD + 0.8], () => (dimPods.has(p.b.slug) ? (fn => { const a = podArea(layout, p); washed(px, a.box, a.inFloor, night, fn) }) : (fn => fn()))(() => {
     const TY = p.y0
     const r0 = p.seats.filter(s => s.row === 0)
     const r1 = p.seats.filter(s => s.row === 1)
@@ -286,13 +299,23 @@ export function drawScene(layout, base, model, frame = 0, opts = null) {
       }
     }
     const ORDER = { console: ['tv', 0, 1, 2], table: [0, 1, 'table', 2, 3], bean: ['shelf', 0, 1, 2], arm: ['low', 0, 1, 2], foosball: [0, 'fb', 1], coffee: ['bar', 0, 1] }
+    // each piece is drawn after the walkers behind it: its own footprint, not the corner of its block (a walker goes through the block's aisles)
     for (const b of [...lounge.blocks].sort((p, q) => p.y - q.y || p.x - q.x)) {
-      flush(b.x, b.y)
-      for (const step of ORDER[b.kind] || []) (typeof step === 'number' ? place(b.spots[step]) : prop(b, step))
+      for (const step of ORDER[b.kind] || []) {
+        if (typeof step === 'number') {
+          const sp = spotBy.get(b.spots[step])
+          flush([sp.x - 0.35, sp.y - 0.3, sp.x + 0.35, sp.y + (sp.kind === 'arm' || sp.kind === 'console' ? 0.45 : 0.3)])
+          place(sp.id)
+        } else {
+          const f = BLOCKS[b.kind].foot[0]
+          flush([b.x + f.x, b.y + f.y, b.x + f.x + f.w, b.y + f.y + f.d])
+          prop(b, step)
+        }
+      }
     }
   }
   // lounge: sofa (faces +y), coffee table, armchairs (face -y)
-  flush(L0 + 0.35, 1.4)
+  flush([L0 + 0.35, 1.4, L0 + 3.45, 2.45])
   box(px, L0 + 0.5, 1.4, 0, 2.8, 0.3, 21, { t: PAL.sofaT, l: PAL.sofa, r: PAL.sofaD })
   box(px, L0 + 0.5, 1.75, 0, 2.8, 0.7, 7, { t: PAL.sofaT, l: PAL.sofa, r: PAL.sofaD })
   box(px, L0 + 0.35, 1.45, 0, 0.18, 1.0, 11, { t: PAL.sofaT, l: PAL.sofa, r: PAL.sofaD })
@@ -309,10 +332,26 @@ export function drawScene(layout, base, model, frame = 0, opts = null) {
   // the selection square of a bot on the sofa: on the floor in front of its place (the bots and the sofa hide it where it sits)
   if (lounge.blocks) for (const s of sofaSeats) if (s.agent.name === selected) ring(s.x, s.y + 0.6, s.agent.state)
   if (!lounge.seats.length) box(px, L0 + 1.3, 1.6, 7, 0.4, 0.25, 6, shadeFor(PAL.cushion))
-  flush(L0 + 1.1, 3.0)
+  flush([L0 + 1.1, 3.0, L0 + 2.7, 3.8])
   box(px, L0 + 1.1, 3.0, 0, 1.6, 0.8, 6, { t: PAL.woodT, l: PAL.wood, r: PAL.woodD, hi: mulc(PAL.woodT, 1.15) })
   box(px, L0 + 1.4, 3.2, 6, 0.3, 0.22, 2, shadeFor(hx('#d9644c')))
-  if (lounge.blocks) drawBlocks()
+  // your desk stands at the door side, behind the first row of blocks (its y is smaller): drawn before it, so that a walker who passes in front of it
+  // (and behind the blocks) is drawn between
+  const yours = () => {
+    flush([layout.you.x - 0.6, layout.you.y - 0.35, layout.you.x + 0.6, layout.you.y + 1.1])
+    yourDesk(px, layout, pendingDecisions(model))
+  }
+  const doorSide = () => {
+    // against the back wall under the pigeon-holes, by the door (not alone at the open right edge, far from any wall)
+    if (has('fire')) extinguisher(px, L0 + 4.5, 0.22)
+    if (!sober) {
+      const mood = decor.mascotMood === 'hidden' ? 'hide' : decor.mascotMood
+      if (mood) { flush([L0 + 2.65, 3.2, L0 + 3.45, 4.0]); mascot(px, L0 + 3.05, lounge.blocks ? 3.6 : 4.15, mood, frame) }
+      if (decor.season === 'halloween') { flush([L0 + 3.5, 0.9, L0 + 4.3, 1.7]); pumpkin(px, L0 + 3.9, 1.3) }
+      if (decor.season === 'xmas') { flush([L0 + 3.35, 0.75, L0 + 4.35, 1.75]); xmasTree(px, L0 + 3.85, 1.25, frame) }
+    }
+  }
+  if (lounge.blocks) { yours(); drawBlocks() }
   else for (const s of lounge.seats.filter(s => s.kind === 'arm')) {
     box(px, s.x - 0.35, s.y - 0.3, 0, 0.7, 0.6, 7, { t: PAL.sofaT, l: PAL.sofa, r: PAL.sofaD })
     if (s.agent.name === selected) ring(s.x, s.y, s.agent.state)
@@ -322,6 +361,7 @@ export function drawScene(layout, base, model, frame = 0, opts = null) {
     if (hung) spriteAt(s.agent, s.x, s.y + 0.3, 9, 'back', undefined, washHall(s.agent))
   }
   // front corners: the plant grows with the current streak of runs without a crash (sober: a plain plant)
+  flush([0.25, Y - 0.9, 0.85, Y - 0.3])
   if (sober) plant(px, 0.55, Y - 0.6, true)
   else {
     const st = decor.streak || 0
@@ -329,18 +369,17 @@ export function drawScene(layout, base, model, frame = 0, opts = null) {
     const wilt = st === 0 && decor.lastFailMs != null
     plant(px, 0.55, Y - 0.6, true, { n: 3 + stage * 2, H: 10 + stage * 5, wilt, flowers: stage >= 4 })
   }
-  yourDesk(px, layout, pendingDecisions(model))
-  // against the back wall under the pigeon-holes, by the door (not alone at the open right edge, far from any wall)
-  if (has('fire')) extinguisher(px, L0 + 4.5, 0.22)
-  if (!sober) {
-    const mood = decor.mascotMood === 'hidden' ? 'hide' : decor.mascotMood
-    if (mood) mascot(px, L0 + 3.05, lounge.blocks ? 3.6 : 4.15, mood, frame)
-    if (decor.season === 'halloween') pumpkin(px, L0 + 3.9, 1.3)
-    if (decor.season === 'xmas') xmasTree(px, L0 + 3.85, 1.25, frame)
+  if (!lounge.blocks) yours()
+  doorSide()
+  // the front of the common room is furnished when it is empty: each piece after the walkers behind it, then whoever is left walks in front of everything
+  if (art) {
+    for (const f of floorProps(layout)) {
+      flush(f.kind === 'table' ? [f.x - 1.0, f.y - 0.95, f.x + 1.0, f.y + 0.95] : [f.x - 0.3, f.y - 0.3, f.x + 0.3, f.y + 0.3])
+      if (f.kind === 'table') meetingTable(px, f.x, f.y)
+      else plant(px, f.x, f.y, true, { n: 8, H: 22 })
+    }
   }
-  flush()   // whoever is left walks in front of everything above
-  // the front of the common room is furnished when it is empty (drawn last: nothing stands in front of it)
-  if (art) for (const f of floorProps(layout)) (f.kind === 'table' ? meetingTable(px, f.x, f.y) : plant(px, f.x, f.y, true, { n: 8, H: 22 }))
+  flush()
   if (gatewayDown(ops)) powerCut(px, frame, Y)
   return { W: layout.W, H: layout.H, d: px.d }
 }
