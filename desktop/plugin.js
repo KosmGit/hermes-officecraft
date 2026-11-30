@@ -13184,7 +13184,8 @@ var loungeFurniture = (layout2) => footprints(layout2.lounge.blocks || []);
 function boardAnchors(layout2) {
   return layout2.pods.map((p) => {
     const [sx, sy] = project(layout2, p.x0 + p.w / 2, p.y0 + TD + 1.2, 0);
-    return { slug: p.b.slug, sx, sy };
+    const [wx, wy] = project(layout2, p.wx0 + p.ww / 2, 0, 67);
+    return { slug: p.b.slug, sx, sy, span: p.w / 2 * TW2, wx, wy, wspan: p.ww / 2 * TW2 };
   });
 }
 
@@ -13369,7 +13370,7 @@ function paneColor(s, z, s0, s1, z0, z1, night, view = "park") {
   if (Math.abs(u - Wd / 2) < 0.8 || Math.abs(v - Hd * 0.62) < 0.6) return fr2;
   return viewColor(view, s, v, Hd, night) || viewColor("park", s, v, Hd, night);
 }
-function whiteboard(p, TW = TW2) {
+function whiteboard(p, TW = TW2, tint = false) {
   const s0 = (p.wx0 + 0.2) * TW;
   const s1 = (p.wx0 + p.ww - 0.2) * TW;
   const z0 = 30;
@@ -13392,6 +13393,7 @@ function whiteboard(p, TW = TW2) {
     f: (s, z) => {
       const u = s - s0;
       const v = z1 - z;
+      if (tint && v >= 0 && v < 3.4 && u >= 0 && u <= s1 - s0) return hslc(p.hue, 55, 50);
       if (u < 1.5 || u > s1 - s0 - 1.5 || v < 1.5 || v > z1 - z0 - 1.5) return PAL.wbFrame;
       const ci = Math.max(0, Math.min(3, Math.floor((u - 2) / cw)));
       const cu = u - 2 - ci * cw;
@@ -13567,7 +13569,7 @@ function buildBase(layout2, model) {
   const decals = [];
   const centurions = decor.sober ? [] : decor.centurions;
   pods.forEach((p) => {
-    const wb = whiteboard(p);
+    const wb = whiteboard(p, TW2, art);
     decals.push(wb);
     if (centurions.includes(p.b.slug)) decals.push(plaque(wb.s1 + 4, 40));
   });
@@ -14827,8 +14829,8 @@ function decorHulls(layout2) {
   (layout2.furniture || []).forEach((ax, i, a) => H.push(i === 0 && a.length > 1 ? boxHull(ax - 0.65, 0.05, 0, 1.3, 0.4, 40) : boxHull(ax - 0.5, 0.05, 0, 1, 0.6, 40)));
   H.push(boxHull(L0 + 0.25, 0.05, 0, 2.3, 0.55, 28), boxHull(L0 + 2.7, 0.1, 0, 0.4, 0.4, 30));
   for (const p of layout2.pods) {
-    H.push(boxHull(p.x0, p.y0, 0, p.w, TD, DESK_Z + 16));
-    if (p.wx0 != null) H.push([P(p.wx0 + 0.2, 0, 67), P(p.wx0 + p.ww - 0.2, 0, 67), P(p.wx0 + p.ww - 0.2, 0, 29), P(p.wx0 + 0.2, 0, 29)]);
+    H.push(Object.assign(boxHull(p.x0, p.y0, 0, p.w, TD, DESK_Z + 16), { pod: p.b.slug }));
+    if (p.wx0 != null) H.push(Object.assign([P(p.wx0 + 0.2, 0, 67), P(p.wx0 + p.ww - 0.2, 0, 67), P(p.wx0 + p.ww - 0.2, 0, 29), P(p.wx0 + 0.2, 0, 29)], { board: p.b.slug }));
   }
   H.push(boxHull(L0 + 0.35, 1.4, 0, 3.1, 1.05, 22), boxHull(L0 + 1.1, 3, 0, 1.6, 0.8, 9));
   if (layout2.lounge.blocks) {
@@ -14839,6 +14841,33 @@ function decorHulls(layout2) {
   H.push(boxHull(layout2.you.x - 0.6, layout2.you.y - 0.35, 12, 1.2, 1.4, DESK_Z + 12), boxHull(0.2, layout2.Y - 0.95, 0, 0.7, 0.7, 34));
   for (const f of floorProps(layout2)) H.push(f.kind === "table" ? boxHull(f.x - 0.9, f.y - 0.95, 0, 1.8, 1.9, 24) : boxHull(f.x - 0.3, f.y - 0.3, 0, 0.6, 0.6, 32));
   return H;
+}
+function solidRects(layout2) {
+  const { ox, oy } = layout2.origin;
+  const P = (x, y, z) => projectAt(ox, oy, x, y, z);
+  const hulls = decorHulls(layout2);
+  for (const p of layout2.pods) {
+    for (const s of p.seats) hulls.push(Object.assign(hull([[s.x - 0.35, s.y - 0.3], [s.x + 0.35, s.y - 0.3], [s.x + 0.35, s.y + 0.3], [s.x - 0.35, s.y + 0.3]].flatMap(([a, b]) => [P(a, b, 0), P(a, b, SEAT_Z + 14)])), { pod: p.b.slug }));
+  }
+  const out = [];
+  for (const h of hulls) {
+    const ys = h.map((q) => q[1]);
+    for (let y = Math.floor(Math.min(...ys)); y < Math.ceil(Math.max(...ys)); y += 2) {
+      const yc = y + 1;
+      let x0 = Infinity;
+      let x1 = -Infinity;
+      for (let i = 0, j = h.length - 1; i < h.length; j = i++) {
+        const [xi, yi] = h[i];
+        const [xj, yj] = h[j];
+        if (yi > yc === yj > yc) continue;
+        const x = xi + (yc - yi) * (xj - xi) / (yj - yi);
+        x0 = Math.min(x0, x);
+        x1 = Math.max(x1, x);
+      }
+      if (x1 > x0) out.push({ x0: Math.floor(x0), y0: y, x1: Math.ceil(x1), y1: y + 2, ...h.board !== void 0 ? { board: h.board } : {}, ...h.pod !== void 0 ? { pod: h.pod } : {} });
+    }
+  }
+  return out;
 }
 function decorMap(layout2, d) {
   const { W, H, X, Y } = layout2;
@@ -14887,7 +14916,78 @@ function decorMap(layout2, d) {
 var hits = (a, b, g = 0) => a.x0 < b.x1 + g && a.x1 > b.x0 - g && a.y0 < b.y1 + g && a.y1 > b.y0 - g;
 var gapOf = (r, b) => Math.hypot(Math.max(b.x0 - r.x1, r.x0 - b.x1, 0), Math.max(b.y0 - r.y1, r.y0 - b.y1, 0));
 var M = 4;
-function placeLabels({ agents, islands = [], sprites, frac, S, size }) {
+function indexOf(rects, cell = 32) {
+  const grid = /* @__PURE__ */ new Map();
+  const at2 = (i, j) => `${i},${j}`;
+  const add = (r) => {
+    for (let i = Math.floor(r.x0 / cell); i <= Math.floor(r.x1 / cell); i++) {
+      for (let j = Math.floor(r.y0 / cell); j <= Math.floor(r.y1 / cell); j++) {
+        const k = at2(i, j);
+        if (!grid.has(k)) grid.set(k, []);
+        grid.get(k).push(r);
+      }
+    }
+  };
+  rects.forEach(add);
+  return {
+    add,
+    hit: (r, g = 0) => {
+      for (let i = Math.floor((r.x0 - g) / cell); i <= Math.floor((r.x1 + g) / cell); i++) {
+        for (let j = Math.floor((r.y0 - g) / cell); j <= Math.floor((r.y1 + g) / cell); j++) {
+          for (const b of grid.get(at2(i, j)) || []) if (hits(r, b, g)) return true;
+        }
+      }
+      return false;
+    }
+  };
+}
+function widthsOf(sizes) {
+  const out = [];
+  for (const v of sizes) {
+    const w = Math.ceil(v.w);
+    const min = Math.min(w, Math.ceil(v.min ?? v.w));
+    for (let x = w; x >= min; x -= 4) out.push({ w: x, h: v.h, mode: v.mode || "full", cut: x < w });
+    if (min < w && (w - min) % 4) out.push({ w: min, h: v.h, mode: v.mode || "full", cut: true });
+  }
+  return out;
+}
+var SLOPE = TH2 / TW2;
+var islandSpots = (b) => [
+  { a: [b.sx, b.sy], span: b.span, kind: "floor" },
+  { a: [b.wx, b.wy], span: b.wspan, drop: [2, 60], kind: "wall" }
+];
+var MODE_RANK = { full: 0, short: 1, dot: 3 };
+function placeIsland({ sizes, spots, a, span: span2, drop, solid, soft = [], inside = () => true, gap = 1 }) {
+  const list = widthsOf(sizes);
+  const tries = (spots || [{ a, span: span2, drop, kind: "floor" }]).map((sp2, order2) => {
+    const [first, last] = sp2.drop || [3, 56];
+    const edgeAt = (x) => ({ x, y: sp2.a[1] + (x - sp2.a[0]) * SLOPE });
+    for (const v2 of list) {
+      let best = null;
+      for (let k = 0; k <= sp2.span; k += 4) {
+        for (const cx of k ? [sp2.a[0] + k, sp2.a[0] - k] : [sp2.a[0]]) {
+          const e2 = edgeAt(cx);
+          for (let i = 0; i <= (last - first) / 2; i++) {
+            const off = first + i * 2;
+            const r = { x0: cx - v2.w / 2, y0: e2.y + off, x1: cx + v2.w / 2, y1: e2.y + off + v2.h };
+            if (!inside(r) || solid.hit(r, gap)) continue;
+            const c = i * 2 + k * 0.3 + soft.filter((q) => hits(r, q, 1)).length * 25;
+            if (!best || c < best.c) best = { c, r, edge: e2 };
+            break;
+          }
+        }
+      }
+      if (best) return { rect: best.r, edge: best.edge, kind: sp2.kind || "floor", mode: v2.mode, w: v2.w, cut: v2.cut, clear: true, rank: (MODE_RANK[v2.mode] ?? 2) + order2 * 0.5 };
+    }
+    return null;
+  }).filter(Boolean);
+  if (tries.length) return tries.reduce((p, q) => q.rank < p.rank ? q : p);
+  const sp = (spots || [{ a, span: span2, drop }])[0];
+  const v = list[list.length - 1] || { w: 20, h: 20, mode: "dot" };
+  const e = { x: sp.a[0], y: sp.a[1] };
+  return { rect: { x0: e.x - v.w / 2, y0: e.y + 7, x1: e.x + v.w / 2, y1: e.y + 7 + v.h }, edge: e, kind: sp.kind || "floor", mode: v.mode, w: v.w, cut: v.cut, clear: false };
+}
+function placeLabels({ agents, islands = [], sprites, frac, solids = [], S, size }) {
   const sp = new Map(sprites.map((s) => [s.name, { x0: s.x0 * S, y0: s.y0 * S, x1: s.x1 * S, y1: s.y1 * S, name: s.name }]));
   const boxes = [...sp.values()];
   const decorFrac = (r) => frac({ x0: r.x0 / S, y0: r.y0 / S, x1: r.x1 / S, y1: r.y1 / S });
@@ -14903,29 +15003,19 @@ function placeLabels({ agents, islands = [], sprites, frac, S, size }) {
     const r = { x0: cx - DOT / 2, y0: s.y0 - DOT - 2, x1: cx + DOT / 2, y1: s.y0 - 2, kind: "dot", key: a.name };
     dots.set(a.name, r);
   }
-  for (const it of islands) {
+  const scaled = (r) => ({ x0: r.x0 * S, y0: r.y0 * S, x1: r.x1 * S, y1: r.y1 * S, board: r.board });
+  const solid = indexOf([...solids.filter((r) => r.board === void 0).map(scaled), ...boxes]);
+  const wallBoards = solids.filter((r) => r.board !== void 0).map(scaled);
+  const islandsSeen = indexOf([]);
+  for (const it of [...islands].sort((p, q) => (q.key === "hall") - (p.key === "hall"))) {
     const sizes = it.sizes || [{ w: it.w, h: it.h, mode: "full" }];
-    let best = null;
-    for (const [vi, v] of sizes.entries()) {
-      let mine = null;
-      for (const row of [0, 1, 2]) {
-        for (const k of [0, 0.25, -0.25, 0.5, -0.5, 0.75, -0.75, 1, -1, 1.5, -1.5]) {
-          if (Math.abs(k) * TW2 > it.span + 0.01) continue;
-          const ax = (it.a[0] + k * TW2) * S;
-          const ay = (it.a[1] + k * TH2) * S;
-          const top = ay + 7 + row * (v.h + 4);
-          const r = { x0: ax - v.w / 2, y0: top, x1: ax + v.w / 2, y1: top + v.h };
-          const clear = inside(r) && !boxes.some((b) => hits(r, b, 1)) && !placed.some((p) => hits(r, p, 4));
-          const onDots = [...dots.values()].filter((d) => hits(r, d, 1)).length;
-          const c = (clear ? 0 : 1e3) + onDots * 30 + decorFrac(r) * 40 + Math.abs(k) * 12 + row * 25;
-          if (!mine || c < mine.c) mine = { c, r, edge: { x: ax, y: ay }, mode: v.mode || "full" };
-        }
-      }
-      if (!best || mine.c < 1e3 || vi === sizes.length - 1) best = best && best.c < 1e3 ? best : mine;
-      if (best.c < 1e3) break;
-    }
-    placed.push({ ...best.r, kind: "island", key: it.key });
-    out.islands.set(it.key, { rect: best.r, edge: best.edge, mode: best.mode });
+    const others = indexOf(wallBoards.filter((r) => r.board !== it.key));
+    const hard = { hit: (r, g) => solid.hit(r, g) || others.hit(r, g) || islandsSeen.hit(r, 4) };
+    const spots = (it.spots || [{ a: it.a, span: it.span, drop: it.drop }]).map((sp2) => ({ ...sp2, a: [sp2.a[0] * S, sp2.a[1] * S], span: sp2.span * S }));
+    const got = placeIsland({ sizes, spots, solid: hard, soft: [...dots.values()], inside, gap: 1 });
+    placed.push({ ...got.rect, kind: "island", key: it.key });
+    islandsSeen.add(got.rect);
+    out.islands.set(it.key, { rect: got.rect, edge: got.edge, kind: got.kind, mode: got.mode, w: got.w, cut: got.cut, clear: got.clear });
   }
   for (const [name, d] of dots) {
     let r = d;
@@ -22175,7 +22265,7 @@ var SCENE_CSS = `
 .oc-station[aria-pressed="true"]{box-shadow:0 0 0 2px var(--sel);background:color-mix(in oklab, var(--sel) 12%, transparent)}
 .oc-zone{position:absolute;left:0;top:0;display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 8px;border-radius:8px;font:inherit;font-size:11px;line-height:1;white-space:nowrap;
   background:${CARD2};border:1px solid ${EDGE};color:var(--foreground);box-shadow:${SHADOW};pointer-events:auto}
-.oc-zone b{font-weight:600}
+.oc-zone b{font-weight:600;flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .oc-mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-variant-numeric:tabular-nums}
 .oc-warn{color:${ink3(ORANGE3)};font-weight:600}
 /* an island's label: on the front edge of its rug, in the project's colour, a short stem to the edge, a button that filters on the project */
@@ -22184,6 +22274,7 @@ var SCENE_CSS = `
 .oc-isl:focus-visible{outline:2px solid var(--ui-accent);outline-offset:2px}
 .oc-isl[aria-pressed="true"]{background:color-mix(in oklab, var(--pc) 16%, ${CARD});border-color:var(--pc)}
 .oc-isl::before{content:"";position:absolute;left:50%;bottom:100%;width:2px;height:calc(var(--stem, 7px) - 1px);margin-left:-1px;background:var(--pc);opacity:.7}
+.oc-isl[data-on="wall"]::before{display:none}
 .oc-pdot{width:8px;height:8px;flex:0 0 auto;border-radius:2px;background:var(--pc)}
 .oc-isl .oc-ring{flex:0 0 auto;width:14px;height:14px}
 .oc-isl[data-isl="short"] .oc-ring{display:none}
@@ -22311,6 +22402,7 @@ function focusBackTarget(candidates) {
 import { jsx as jsx28, jsxs as jsxs25 } from "react/jsx-runtime";
 var HUD_SPRITES = Object.freeze({ art: true, marker: false });
 var ACCENT = { at: -Infinity, rgb: null, el: null, g: null };
+var NAME_MIN = 40;
 var TIP_LEAVE_MS = 350;
 var forgetAccent = () => {
   ACCENT.el = null;
@@ -22412,7 +22504,7 @@ function agentFacts(a, t, nowMs, badge, labelBy = (n) => n) {
 function Island({ board, hall, count: count2, dim, active, onPick, t }) {
   const style = useProjectStyle(hall ? null : board.slug);
   if (hall) {
-    return /* @__PURE__ */ jsxs25("div", { className: "oc-zone", "data-zone": true, "data-hall": true, "data-dim": dim ? "" : void 0, style, children: [
+    return /* @__PURE__ */ jsxs25("div", { className: "oc-zone", "data-zone": true, "data-hall": true, "data-dim": dim ? "" : void 0, style, title: t("hall"), children: [
       /* @__PURE__ */ jsx28("b", { children: t("hall") }),
       /* @__PURE__ */ jsx28("span", { className: "oc-mono", children: count2 })
     ] });
@@ -22614,7 +22706,7 @@ function OfficeScene({ office, profiles, nowMs, night, selected, onSelect, onOpe
     ticker.start();
     return () => ticker.stop();
   }, [animate, paint]);
-  const geomRef = useRef20({ key: "", skey: "", sprites: null, frac: null });
+  const geomRef = useRef20({ key: "", skey: "", sprites: null, frac: null, solids: null });
   const leadsRef = useRef20(null);
   useLayoutEffect8(() => {
     const hud = hudRef.current;
@@ -22622,12 +22714,12 @@ function OfficeScene({ office, profiles, nowMs, night, selected, onSelect, onOpe
     if (!asScene || !hud || !stage) return;
     const gkey = `${baseKey(layout2, model)}|${baseRef.current.base ? 1 : 0}`;
     const skey = `${gkey}|${roomKey}`;
-    if (geomRef.current.key !== gkey) geomRef.current = { key: gkey, skey: "", sprites: null, frac: decorMap(layout2, baseRef.current.base?.d || null) };
+    if (geomRef.current.key !== gkey) geomRef.current = { key: gkey, skey: "", sprites: null, frac: decorMap(layout2, baseRef.current.base?.d || null), solids: solidRects(layout2) };
     if (geomRef.current.skey !== skey) {
       geomRef.current.skey = skey;
       geomRef.current.sprites = spriteBoxes(roomNow, HUD_SPRITES);
     }
-    const { sprites, frac } = geomRef.current;
+    const { sprites, frac, solids } = geomRef.current;
     const stations = [...hud.querySelectorAll("[data-agent]")];
     const zones = [...hud.querySelectorAll("[data-zone]")];
     const chipOf = (s) => s.querySelector("[data-chip]");
@@ -22652,14 +22744,17 @@ function OfficeScene({ office, profiles, nowMs, night, selected, onSelect, onOpe
     const islands = zones.map((z) => {
       const hall = z.hasAttribute("data-hall");
       const b = hall ? null : bas.get(z.dataset.board);
-      const pod = hall ? null : layout2.pods.find((p) => p.b.slug === z.dataset.board);
+      z.style.width = "";
+      const nm = z.querySelector("b");
       const sizes = modes(z).map((mode) => {
         z.dataset.isl = mode;
-        return { w: z.offsetWidth, h: z.offsetHeight, mode };
+        const w = z.offsetWidth;
+        const text3 = mode === "dot" || !nm ? 0 : nm.scrollWidth;
+        return { w, h: z.offsetHeight, mode, min: text3 > NAME_MIN ? w - text3 + NAME_MIN : w };
       });
-      return { key: hall ? "hall" : z.dataset.board, sizes, a: hall ? [hx0, hy0] : [b?.sx ?? 0, b?.sy ?? 0], span: (hall ? hallLabel.span : (pod?.w ?? 2) / 2) * TW2 };
+      return hall ? { key: "hall", sizes, spots: [{ a: [hx0, hy0], span: hallLabel.span * TW2, kind: "floor" }] } : { key: z.dataset.board, sizes, spots: islandSpots(b) };
     });
-    const res = placeLabels({ agents, islands, sprites, frac, S, size: { w: layout2.W * S, h: layout2.H * S } });
+    const res = placeLabels({ agents, islands, sprites, frac, solids, S, size: { w: layout2.W * S, h: layout2.H * S } });
     zones.forEach((z) => {
       const key = z.hasAttribute("data-hall") ? "hall" : z.dataset.board;
       const r = res.islands.get(key);
@@ -22667,7 +22762,9 @@ function OfficeScene({ office, profiles, nowMs, night, selected, onSelect, onOpe
       z.dataset.isl = r.mode;
       z.style.left = `${Math.round(r.rect.x0)}px`;
       z.style.top = `${Math.round(r.rect.y0)}px`;
-      z.style.setProperty("--stem", `${Math.max(7, Math.round(r.rect.y0 - r.edge.y))}px`);
+      z.dataset.on = r.kind;
+      z.style.width = r.cut ? `${Math.round(r.rect.x1 - r.rect.x0)}px` : "";
+      z.style.setProperty("--stem", `${Math.max(0, Math.round(r.rect.y0 - r.edge.y))}px`);
     });
     const leads = [];
     for (const s of stations) {
