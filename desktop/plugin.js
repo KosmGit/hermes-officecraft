@@ -15012,7 +15012,7 @@ function placeLabels({ agents, islands = [], sprites, frac, solids = [], S, size
     const others = indexOf(wallBoards.filter((r) => r.board !== it.key));
     const hard = { hit: (r, g) => solid.hit(r, g) || others.hit(r, g) || islandsSeen.hit(r, 4) };
     const spots = (it.spots || [{ a: it.a, span: it.span, drop: it.drop }]).map((sp2) => ({ ...sp2, a: [sp2.a[0] * S, sp2.a[1] * S], span: sp2.span * S }));
-    const got = placeIsland({ sizes, spots, solid: hard, soft: [...dots.values()], inside, gap: 1 });
+    const got = placeIsland({ sizes, spots, solid: hard, soft: [...dots.values()], inside, gap: 2 });
     placed.push({ ...got.rect, kind: "island", key: it.key });
     islandsSeen.add(got.rect);
     out.islands.set(it.key, { rect: got.rect, edge: got.edge, kind: got.kind, mode: got.mode, w: got.w, cut: got.cut, clear: got.clear });
