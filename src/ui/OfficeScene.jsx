@@ -28,7 +28,7 @@ import { useT } from './useT.js'
 // the page hangs its own state dot and label above every head, so the canvas draws no state crystal there (the postcard, which has no HUD, keeps it)
 const HUD_SPRITES = Object.freeze({ art: true, marker: false })
 const ACCENT = { at: -Infinity, rgb: null, el: null, g: null }
-const NAME_MIN = 24   // an island's name is ellipsised down to this width (about three letters), no further: then the label drops its ring, then folds into its dot
+const NAME_MIN = 40   // an island's name is ellipsised down to this width (about five letters), no further: then the label drops its ring, then folds into its dot (the whole name stays in its title)
 const TIP_LEAVE_MS = 350   // the pointer may cross the gap between a spot and its tooltip to reach it
 /** The page left: nothing of its DOM stays referenced from here (the element would keep a detached scene alive). */
 const forgetAccent = () => { ACCENT.el = null; ACCENT.rgb = null; ACCENT.at = -Infinity }
@@ -151,7 +151,7 @@ function Island({ board, hall, count, dim, active, onPick, t }) {
   const style = useProjectStyle(hall ? null : board.slug)
   if (hall) {
     return (
-      <div className="oc-zone" data-zone data-hall data-dim={dim ? '' : undefined} style={style}>
+      <div className="oc-zone" data-zone data-hall data-dim={dim ? '' : undefined} style={style} title={t('hall')}>
         <b>{t('hall')}</b>
         <span className="oc-mono">{count}</span>
       </div>
