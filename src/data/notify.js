@@ -41,6 +41,7 @@ export function useNotify() {
 export async function saveNotify(body, queryClient) {
   if (!rest) return { ok: false, reason: 'unavailable' }
   try {
+    await queryClient?.cancelQueries?.({ queryKey: NOTIFY_KEY })   // a read still out would come back after the save with the board from before it
     const res = await rest('/notify', { method: 'POST', body, timeoutMs: 8_000 })
     const state = toNotify(res)
     if (state) queryClient?.setQueryData?.(NOTIFY_KEY, state)

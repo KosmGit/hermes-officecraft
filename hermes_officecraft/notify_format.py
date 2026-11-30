@@ -42,7 +42,13 @@ _MENTION_RE = re.compile(r"@(?=(?:everyone|here|channel|all)\b)", re.IGNORECASE)
 _SCHEME_RE = re.compile(r"(?i)\b([a-z][a-z0-9+.-]{1,15}):(?=//)")
 _MAILTO_RE = re.compile(r"(?i)\b(mailto|tel|sms):")
 # a bare domain (« evil.example/pay », « www.evil.example »): messaging apps turn it into a link without any scheme
-_DOMAIN_DOT_RE = re.compile(r"(?i)(?<=[a-z0-9])\.(?=[a-z]{2,24}(?:[^a-z0-9]|$))")
+# (the label before the dot may be in any script: « café.com » is a domain too)
+_DOMAIN_DOT_RE = re.compile(r"(?i)(?<=[a-z0-9\u0080-\U0010ffff])\.(?=[a-z]{2,24}(?:[^a-z0-9]|$))")
+# what a chat app makes tappable without any markup: « @name » (a mention), « /approve » (a bot command: Hermes' gateway answers
+# /approve and /deny in the very chat where it asks), a dotted IPv4 address
+_AT_RE = re.compile(r"(?<![A-Za-z0-9_])@(?=[A-Za-z0-9_])")
+_SLASH_RE = re.compile(r"(?<![A-Za-z0-9_/:.])/(?=[A-Za-z])")
+_IPV4_RE = re.compile(r"(?<![0-9.])([0-9]{1,3})\.(?=[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}(?![0-9]))")
 _INERT = str.maketrans({"<": "‹", ">": "›", "[": "(", "]": ")"})
 ZWSP = "\u200b"
 TITLE_READ_MAX = 2000   # a title is cut to 50 characters anyway: never clean more than this of a hostile one
@@ -130,6 +136,9 @@ def inert(text: str) -> str:
     text = _MENTION_RE.sub("@" + ZWSP, text)
     text = _SCHEME_RE.sub(lambda m: m.group(1) + ":" + ZWSP, text)
     text = _MAILTO_RE.sub(lambda m: m.group(1) + ZWSP + ":", text)
+    text = _AT_RE.sub("@" + ZWSP, text)
+    text = _SLASH_RE.sub("/" + ZWSP, text)
+    text = _IPV4_RE.sub(lambda m: m.group(1) + "." + ZWSP, text)
     return _DOMAIN_DOT_RE.sub("." + ZWSP, text)
 
 
@@ -252,7 +261,7 @@ def _head_text(f: dict, lang: str, style: Style, now: Optional[float], multi_pro
     rest = cut(inert(rest))
     parts = []
     if code:
-        parts.append(style.bold(style.esc(code)))
+        parts.append(style.bold(style.esc(inert(code))))   # a code may be « EVIL.COM »: it is a piece of the title like the rest
     if rest:
         parts.append(style.esc(rest))
     return " ".join(parts)

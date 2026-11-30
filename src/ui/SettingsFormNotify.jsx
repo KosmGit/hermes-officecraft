@@ -89,13 +89,13 @@ export function SettingsFormNotify() {
   const [tests, setTests] = useState({})
   const [cool, setCool] = useState(0)
   const now = useNow(Math.max(cool, ...Object.values(tests).map(s => (s?.kind === 'wait' ? s.until : 0))))
-  useEffect(() => { if (query.data) setState(query.data) }, [query.data])
+  useEffect(() => { if (query.data) setState(query.data) }, [query.data])   // (a read still out when a save leaves is cancelled by the save: src/data/notify.js)
   // a refused save looks like a warning and comes into view
   const errorRef = useRef(null)
   useEffect(() => { if (error) errorRef.current?.scrollIntoView?.({ block: 'nearest' }) }, [error])
 
   const title = <WhereLine where="server" />
-  if (query.isError) return <>{title}<p className="oc-sx-warn" data-notify-unavailable>{t('notify.unavailable')}</p></>
+  if (query.isError && !state) return <>{title}<p className="oc-sx-warn" data-notify-unavailable>{t('notify.unavailable')}</p></>
   if (!state) return title
 
   const apply = async change => {

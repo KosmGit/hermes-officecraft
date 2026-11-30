@@ -27,7 +27,11 @@ const MEDIA_RE = /(media)(\s*:)/gi
 const MENTION_RE = /@(?=(?:everyone|here|channel|all)\b)/gi
 const SCHEME_RE = /\b([a-z][a-z0-9+.-]{1,15}):(?=\/\/)/gi
 const MAILTO_RE = /\b(mailto|tel|sms):/gi
-const DOMAIN_DOT_RE = /(?<=[a-z0-9])\.(?=[a-z]{2,24}(?:[^a-z0-9]|$))/gi   // a bare domain: apps link it without a scheme
+const DOMAIN_DOT_RE = /(?<=[a-z0-9\u0080-\uffff])\.(?=[a-z]{2,24}(?:[^a-z0-9]|$))/gi   // a bare domain: apps link it without a scheme (its label in any script)
+// what a chat app makes tappable without any markup: « @name », « /approve » (a bot command), a dotted IPv4 address
+const AT_RE = /(?<![A-Za-z0-9_])@(?=[A-Za-z0-9_])/g
+const SLASH_RE = /(?<![A-Za-z0-9_/:.])\/(?=[A-Za-z])/g
+const IPV4_RE = /(?<![0-9.])([0-9]{1,3})\.(?=[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}(?![0-9]))/g
 const INERT = { '<': '‹', '>': '›', '[': '(', ']': ')' }
 
 const isNum = v => typeof v === 'number' && Number.isFinite(v)
@@ -45,7 +49,8 @@ export function inert(text) {
   const t = text.replace(/[<>[\]]/g, c => INERT[c]).replace(MEDIA_RE, '$1 $2')
     .replace(MENTION_RE, `@${ZWSP}`)
     .replace(SCHEME_RE, (_, s) => `${s}:${ZWSP}`)
-  return t.replace(MAILTO_RE, (_, s) => `${s}${ZWSP}:`).replace(DOMAIN_DOT_RE, `.${ZWSP}`)
+  return t.replace(MAILTO_RE, (_, s) => `${s}${ZWSP}:`).replace(AT_RE, `@${ZWSP}`).replace(SLASH_RE, `/${ZWSP}`)
+    .replace(IPV4_RE, (_, n) => `${n}.${ZWSP}`).replace(DOMAIN_DOT_RE, `.${ZWSP}`)
 }
 
 /** How a platform renders: `esc` makes any dynamic text literal, `bold` wraps ours. Kinds: plain, html (Telegram), markdown (Discord). */
@@ -99,7 +104,9 @@ export function span(seconds, lang = 'en') {
 }
 
 const num = (value, lang) => {
-  const n = isNum(value) ? Math.round(value * 100) / 100 : 0
+  // as Python's round(value, 2): the nearest cent, and an exact half (x.125, x.375…: the only ones a float holds) goes to the even cent
+  const tie = isNum(value) && Number.isInteger(value * 8) && !Number.isInteger(value * 4)
+  const n = !isNum(value) ? 0 : tie ? (Math.floor(value * 100) + (Math.floor(value * 100) % 2 ? 1 : 0)) / 100 : Number(value.toFixed(2))
   return n.toFixed(2).replace(/0+$/, '').replace(/\.$/, '').replace('.', (WORDS[lang] || WORDS.en).dec)
 }
 const money = (value, lang) => (WORDS[lang] || WORDS.en).dollar.replace('{}', num(value, lang)).replace(/ /g, lang !== 'en' ? NBSP : ' ')
@@ -108,7 +115,7 @@ const age = (fact, now) => (isNum(fact.since) && isNum(now) ? Math.max(now - fac
 
 /** The fact re-validated, whitelisted fields only (same rules as `clean_fact`): any other key is never read. */
 export function cleanFact(fact) {
-  if (!fact || typeof fact !== 'object' || !(fact.state in STATES)) return null
+  if (!fact || typeof fact !== 'object' || !Object.hasOwn(STATES, fact.state)) return null
   const out = { state: fact.state, type: STATES[fact.state] }
   if (typeof fact.board === 'string' && BOARD_RE.test(fact.board)) out.board = fact.board
   if (typeof fact.task === 'string' && TASK_RE.test(fact.task)) out.task = fact.task
@@ -125,7 +132,7 @@ function headText(f, style) {
   const [code, rest0] = splitTitle(f.title)
   const rest = cut(inert(rest0))
   const parts = []
-  if (code) parts.push(style.bold(style.esc(code)))
+  if (code) parts.push(style.bold(style.esc(inert(code))))   // a code may be « EVIL.COM »: it is a piece of the title like the rest
   if (rest) parts.push(style.esc(rest))
   return parts.join(' ')
 }

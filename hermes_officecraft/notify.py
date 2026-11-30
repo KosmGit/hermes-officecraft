@@ -278,10 +278,14 @@ def known_targets(directory: Optional[dict] = None, cron_delivers: Optional[list
                 name = _CTRL_RE.sub(" ", str(e.get("name") or "")).strip()[:40]
                 add(str(platform), f"{platform}:{chat}", f"{name} {_mask(chat)}".strip(), "directory")
     for deliver in cron_delivers or []:
-        if isinstance(deliver, str) and ":" in deliver:
-            platform, chat = deliver.split(":", 1)
-            if chat and platform not in ("local", "origin"):
-                add(platform, deliver, _mask(chat.split(":")[0]), "cron")
+        # one job may deliver to several places: Hermes reads ``deliver`` as a comma list (« telegram:-100123,discord:456 »,
+        # « origin,telegram:42 »). Each part is one recipient; taken whole, the list would be one recipient that does not exist.
+        for part in deliver.split(",") if isinstance(deliver, str) else []:
+            part = part.strip()
+            if ":" in part:
+                platform, chat = part.split(":", 1)
+                if chat and platform not in ("local", "origin"):
+                    add(platform, part, _mask(chat.split(":")[0]), "cron")
     return list(out.values())
 
 
@@ -430,13 +434,15 @@ def detect(boards: list, ops: Optional[dict], now: float, *, approvals: Optional
 
 def llm_cap_facts(llm: Optional[dict]) -> list[dict]:
     """The LLM budget of the month (``llm_spend`` against ``capUsd`` and ``callCap``): at 90 % of a cap, then at the cap. One
-    fact per level, per cap and per month (a new month starts again); a cap of 0 is no budget to watch."""
+    fact per level, per cap and per month (a new month starts again); a cap of 0 is no budget to watch. The call cap is compared
+    with ``unpriced``, the counter the engine itself refuses on (``llm.Engine._unpriced_caps``): a call with a known price counts
+    against the dollar cap only, so ``calls`` (every call) would announce a cap that stops nothing."""
     if not isinstance(llm, dict):
         return []
     spend, settings = llm.get("spend") or {}, llm.get("settings") or {}
     month = spend.get("month") if isinstance(spend.get("month"), str) and re.fullmatch(r"[0-9]{4}-[0-9]{2}", spend.get("month")) else None
     out = []
-    for kind, used_key, cap_key in (("usd", "usd", "capUsd"), ("calls", "calls", "callCap")):
+    for kind, used_key, cap_key in (("usd", "usd", "capUsd"), ("calls", "unpriced", "callCap")):
         used, cap = spend.get(used_key), settings.get(cap_key)
         if month is None or not all(isinstance(v, (int, float)) and not isinstance(v, bool) and v == v for v in (used, cap)) or cap <= 0:
             continue
@@ -453,11 +459,16 @@ def llm_cap_facts(llm: Optional[dict]) -> list[dict]:
 
 
 def plan(facts: list[dict], routes: dict, enabled: set, state: dict, now: float, *, quiet_now: bool = False,
-         urgent: tuple = (), quiet: Optional[dict] = None) -> tuple[list[dict], dict]:
-    """What to send now: ``(dispatches, new_state)``. Pure. ``routes`` = ``{type: [recipient key]}`` (known recipients only),
+         urgent: tuple = (), quiet: Optional[dict] = None, absent: frozenset = frozenset()) -> tuple[list[dict], dict]:
+    """What to send now: ``(dispatches, new_state)``. Pure. ``routes`` = ``{type: [recipient key]}`` (what the user routed),
     ``state`` = ``{armed, seen, sent, retry_after, held}`` each ``{recipient: ...}``. A dispatch = ``{to, facts, quiet, held}``:
     one per recipient per call, either the SUMMARY of the end of quiet hours (``quiet`` set: ``{from, to, resolved}``) or the
     new facts together.
+
+    * ``absent`` = the routed recipients Hermes does not list at THIS pass (its channel directory or its config could not be read:
+      ``hermes_targets`` then returns fewer recipients, or none). They get nothing now and their memory is left as it is, so that
+      the facts that appear meanwhile are new for them when they are back. A type is disarmed only when the user removes the
+      route or turns the type off;
 
     * a type just routed to a recipient is ARMED for it with its present facts as the baseline (no message for the past);
     * ``seen[recipient]`` keeps the facts already notified for as long as they last: no repeat; a resolved fact leaves it,
@@ -471,7 +482,7 @@ def plan(facts: list[dict], routes: dict, enabled: set, state: dict, now: float,
              "retry_after": dict(state.get("retry_after") or {}), "held": {r: dict(v) for r, v in (state.get("held") or {}).items()}}
     by_type = {t: [f for f in facts if f["type"] == t] for t in TYPES}
     present = {f["key"] for f in facts}
-    recipients = sorted({r for t in TYPES if t in enabled for r in routes.get(t, [])})
+    recipients = sorted({r for t in TYPES if t in enabled for r in routes.get(t, [])} - set(absent))
     for r in list(state["armed"]):
         for t in TYPES:
             if state["armed"][r].get(t) and not (t in enabled and r in routes.get(t, [])):
@@ -636,20 +647,27 @@ class Notifier:
         settings = load_settings(store)
         now = self.clock()
         known = {t["key"]: t for t in self.targets()} if any(settings["types"].values()) else {}
-        routes = {t: [r for r in settings["routes"][t] if r in known] for t in TYPES}
+        routes = settings["routes"]   # what the user routed, whether Hermes lists the recipient at this pass or not
         enabled = {t for t in TYPES if settings["types"][t] and routes[t]}
         state = migrate_state(self._unsaved if self._unsaved is not None else (store.get(STATE_KEY, None) or {}), routes)
         if not enabled:
             if any(v for a in (state.get("armed") or {}).values() for v in a.values()):
                 store.set(STATE_KEY, plan([], routes, set(), state, now)[1])   # disarm: the next switch-on starts from a new baseline
             return None
+        # a routed recipient Hermes does not list now is skipped, NOT disarmed: ``hermes_targets`` swallows its read errors and may
+        # return fewer recipients (or none) for one pass. Forgetting the memory here would make everything present at the return a
+        # baseline, and what appeared meanwhile would never be said.
+        absent = frozenset(r for t in enabled for r in routes[t] if r not in known)
+        reachable = {t for t in enabled if any(r in known for r in routes[t])}
+        if not reachable:
+            return None   # nobody to tell at this pass: nothing is read, nothing is forgotten
         boards, ops = self.read()
         self._gateway_return(state, enabled, now)
-        extra = self.extras(boards, enabled) or {}
+        extra = self.extras(boards, reachable) or {}
         facts = detect(boards, ops, now, approvals=list(self._approvals), gateway_return=state.get("return"),
                        extras=extra.get("extras"), llm=extra.get("llm"), trophies=extra.get("trophies"))
         quiet = settings["quiet"]
-        dispatches, state = plan(facts, routes, enabled, state, now, quiet_now=in_quiet(quiet, now), urgent=tuple(quiet["urgent"]), quiet=quiet)
+        dispatches, state = plan(facts, routes, enabled, state, now, quiet_now=in_quiet(quiet, now), urgent=tuple(quiet["urgent"]), quiet=quiet, absent=absent)
         result = None
         if dispatches and not self._save(store, state):
             return None   # what was sent could not be remembered: nothing is sent, or the same message would leave at every pass

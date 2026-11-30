@@ -459,14 +459,16 @@ def test_review_facts_come_from_the_events_and_the_test_pool_and_sandbox_are_exc
 
 
 def test_the_llm_cap_at_90_percent_then_at_the_cap_once_per_month_and_per_cap():
-    spend = lambda usd, calls=0, month="2026-11": {"month": month, "usd": usd, "calls": calls}     # noqa: E731
+    spend = lambda usd, calls=0, unpriced=0, month="2026-11": {"month": month, "usd": usd, "calls": calls, "unpriced": unpriced}     # noqa: E731
     cfg = {"capUsd": 5.0, "callCap": 100}
     assert N.llm_cap_facts({"spend": spend(4.0), "settings": cfg}) == []
     (f,) = N.llm_cap_facts({"spend": spend(4.5), "settings": cfg})
     assert f["state"] == "llm_90" and f["kind"] == "usd" and f["pct"] == 90 and f["key"] == "llm_cap:2026-11:usd:90"
     (f,) = N.llm_cap_facts({"spend": spend(5.0), "settings": cfg})
     assert f["state"] == "llm_cap" and f["key"] == "llm_cap:2026-11:usd:cap"
-    both = N.llm_cap_facts({"spend": spend(1.0, calls=100), "settings": cfg})
+    # the call cap holds the calls WITHOUT a known price (``unpriced``, what the engine refuses on): 100 priced calls reach no cap
+    assert N.llm_cap_facts({"spend": spend(1.0, calls=100), "settings": cfg}) == []
+    both = N.llm_cap_facts({"spend": spend(1.0, calls=100, unpriced=100), "settings": cfg})
     assert [(x["kind"], x["state"]) for x in both] == [("calls", "llm_cap")]
     assert N.llm_cap_facts({"spend": spend(9.0), "settings": {"capUsd": 0, "callCap": 0}}) == []     # no budget to watch
     assert N.llm_cap_facts({"spend": spend(float("nan")), "settings": cfg}) == [] and N.llm_cap_facts(None) == []
