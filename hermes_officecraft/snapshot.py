@@ -200,7 +200,8 @@ def _campaign_guard(row: dict) -> Optional[tuple[dict, str]]:
 
 
 def _campaign_sizes(guards: list, keys: list[str]) -> None:
-    """``campaignSize`` on the head guard: how many non-archived cards the campaign still has (guards included)."""
+    """``campaignSize`` on the head guard: how many non-archived cards the campaign still has (guards included). ``keys`` = the keys
+    of the cards written by Officecraft (the caller filters on ``created_by``)."""
     for card, campaign_id in guards:
         if card["head"]:
             prefix = f"oc-camp:{campaign_id}:"
@@ -292,7 +293,8 @@ def read_board(db_path: Path, slug: str, *, created_at: Any = None, history: boo
                 "heartbeatAt": task_epoch(r.get("last_heartbeat_at")) if r["status"] == "running" else None,
                 # model the card pins (None = the bot's own default); older boards lack these columns
                 "modelOverride": _name(r.get("model_override")), "providerOverride": _name(r.get("provider_override"))})
-            if isinstance(r.get("idempotency_key"), str) and r["idempotency_key"].startswith("oc-camp:"):
+            # the cards Officecraft wrote only (like ``_campaign_guard``): an agent can give its own card a key under the prefix
+            if isinstance(r.get("idempotency_key"), str) and r["idempotency_key"].startswith("oc-camp:") and r.get("created_by") == "officecraft":
                 every_key.append(r["idempotency_key"])
             parsed = _campaign_guard(r)
             if parsed:

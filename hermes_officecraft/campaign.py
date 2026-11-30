@@ -35,7 +35,6 @@ from . import audit, orders
 
 log = logging.getLogger(__name__)
 
-MAX_BODY_BYTES = 256 * 1024
 MAX_WORK_CARDS = 40
 MAX_CARDS = 48            # 40 work cards + a guard per phase
 MAX_PHASES = 8
@@ -43,6 +42,17 @@ MAX_TITLE = 120
 MAX_GOAL = 120
 MAX_NAME = 60
 MAX_BODY = 8_000          # the worker reads 8 192 characters of a card body (kanban_db_context.py:26)
+MAX_TOKEN = 200           # a model or provider name (``TOKEN_RE``)
+MAX_REF = 16              # a card ref (``REF_RE``)
+# The size of the request is bounded from the limits of the fields, so that a campaign ``CampaignIn`` accepts is never refused
+# 413 for its size (a flat 256 KiB refused 40 cards of 8 000 characters). The limits count CHARACTERS and the wire counts bytes:
+# one character is at worst 12 bytes of JSON (a pictogram written as two ``\uXXXX`` escapes, what ``json.dumps`` does by default;
+# 4 bytes in plain UTF-8). ``_CARD_CHARS`` = the texts of one card, its parents, and 256 for the key names and the punctuation;
+# the syntax is counted at 12 bytes too, which is the margin.
+_JSON_BYTES_PER_CHAR = 12
+_CARD_CHARS = MAX_BODY + MAX_TITLE + 2 * MAX_TOKEN + 64 + MAX_REF + MAX_CARDS * (MAX_REF + 4) + 256
+_TOP_CHARS = MAX_GOAL + MAX_PHASES * (MAX_NAME + 16) + 128 + MAX_NAME + 64 + 36 + 256   # goal, phases, newBoard (slug, name), board, id, syntax
+MAX_BODY_BYTES = _JSON_BYTES_PER_CHAR * (MAX_CARDS * _CARD_CHARS + _TOP_CHARS)   # about 5.6 MB
 MIN_RUNTIME, MAX_RUNTIME = 900, 86_400
 CREATED_BY = "officecraft"
 KEY_PREFIX = "oc-camp:"
@@ -56,10 +66,10 @@ REASONS = (
     "no_head_guard", "bad_guard", "unguarded", "too_many_cards", "bad_parent", "readback_mismatch", "hermes_error",
     "already_created", "not_a_guard", "not_blocked", "phase_not_done", "launched", "guard", "partial", "linked")
 
-REF_RE = r"^[A-Za-z0-9_-]{1,16}$"
+REF_RE = r"^[A-Za-z0-9_-]{1,%d}$" % MAX_REF
 GUARD_REF_RE = re.compile(r"^G[0-9]+$")   # keys `oc-camp:<id>:G<phase>` belong to the guards: a work card cannot take one
 KEY_RE = re.compile(r"^oc-camp:([0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}):(?:G([0-7])|[A-Za-z0-9_-]{1,16})$")
-TOKEN_RE = r"^[^\s]{1,200}$"
+TOKEN_RE = r"^[^\s]{1,%d}$" % MAX_TOKEN
 
 
 _PICTO = ((0xA9, 0xA9), (0xAE, 0xAE), (0x203C, 0x203C), (0x2049, 0x2049), (0x2122, 0x2122), (0x2139, 0x2139), (0x2194, 0x21AA),
@@ -324,12 +334,16 @@ def _statuses(conn, ids) -> dict[str, str]:
     return out
 
 
-def _campaign_rows(conn, campaign_id: str) -> list[tuple[str, str, str]]:
-    """``(id, status, key)`` of the non-archived cards of this campaign."""
+def _campaign_rows(conn, campaign_id: str, *, any_author: bool = False) -> list[tuple[str, str, str]]:
+    """``(id, status, key)`` of the non-archived cards of this campaign: the cards Officecraft wrote (``created_by``), like
+    ``is_guard_row``. Any agent can give a card of its own a key under the prefix (Hermes' tool writes the profile name in
+    ``created_by``): such a card is not of the campaign, a cancel must neither archive it nor be refused for its status.
+    ``any_author`` = every card under the prefix, whoever wrote it: for the CREATION only, where a foreign card holding one of the
+    keys must stop the write (Hermes' ``create_task`` would hand its id back as if it were ours)."""
     prefix = f"{KEY_PREFIX}{campaign_id}:"
     return [(r[0], r[1], r[2]) for r in conn.execute(
-        "SELECT id, status, idempotency_key FROM tasks WHERE idempotency_key LIKE ? AND status != 'archived'", (prefix + "%",))
-        if isinstance(r[2], str) and r[2].startswith(prefix)]
+        "SELECT id, status, idempotency_key, created_by FROM tasks WHERE idempotency_key LIKE ? AND status != 'archived'", (prefix + "%",))
+        if isinstance(r[2], str) and r[2].startswith(prefix) and (any_author or r[3] == CREATED_BY)]
 
 
 def _resolve_board(kb, slug: str) -> Optional[str]:
@@ -388,7 +402,7 @@ def _readback(conn, campaign_id: str, order: list[CardIn], ids: dict[str, str], 
         f"SELECT parent_id, child_id FROM task_links WHERE child_id IN ({','.join('?' * len(wanted))})", list(wanted))}
     if edges != {(ids[p], ids[card.ref]) for card in order for p in card.parents}:
         same = False
-    if len(_campaign_rows(conn, campaign_id)) != len(wanted):
+    if len(_campaign_rows(conn, campaign_id, any_author=True)) != len(wanted):
         same = False
     started = conn.execute(
         f"SELECT COUNT(*) FROM task_runs WHERE task_id IN ({','.join('?' * len(wanted))}) "
@@ -471,7 +485,7 @@ def _create(c: CampaignIn, order: list[CardIn]) -> dict:
         with kbc.connect_closing(board=slug) as conn:
             try:
                 with kbc.write_txn(conn):
-                    if _campaign_rows(conn, c.id):
+                    if _campaign_rows(conn, c.id, any_author=True):
                         raise Refused("already_created")   # this id already built a graph here: another one would be mixed with it
                     titles = guard_titles(c)
                     for card in order:

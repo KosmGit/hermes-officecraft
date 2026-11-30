@@ -147,7 +147,9 @@ export function layout(cards, W) {
 const mid = (a, b) => (a + b) / 2
 
 /** A polyline with rounded corners as an SVG path of lines and cubics (radius `r`, shrunk where a segment is short). */
-function rounded(pts, r = 8) {
+function rounded(all, r = 8) {
+  // a point that repeats the one before it is no corner (the side channel may stand right under the parent): a segment of no length has no direction
+  const pts = all.filter((q, i) => i === 0 || q[0] !== all[i - 1][0] || q[1] !== all[i - 1][1])
   let d = `M${pts[0][0]} ${pts[0][1]}`
   for (let i = 1; i < pts.length - 1; i++) {
     const [p, c, n] = [pts[i - 1], pts[i], pts[i + 1]]

@@ -434,7 +434,8 @@ export const TEMPLATES = Object.freeze([
 ])
 export const templateOf = id => TEMPLATES.find(t => t.id === id) || null
 
-const clampN = (v, lim) => Math.max(lim.min, Math.min(lim.max, Math.round(Number(v)) || lim.def))
+// what is not a number (an empty field) is the default; a number out of bounds, 0 included, is brought back to the nearest bound
+const clampN = (v, lim) => { const n = v === '' || v == null ? NaN : Math.round(Number(v)); return Math.max(lim.min, Math.min(lim.max, Number.isFinite(n) ? n : lim.def)) }
 const EN = { step: n => `Step ${n}`, review: n => `Review of step ${n}`, audit: n => `Audit ${n}`, synth: () => 'Synthesis', card: n => `Card ${n}`, phase: k => `Phase ${k}`, phaseCard: (k, n) => `Phase ${k}, card ${n}` }
 
 /**

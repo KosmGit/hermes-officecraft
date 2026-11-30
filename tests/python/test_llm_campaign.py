@@ -495,7 +495,7 @@ def test_lint_40_cards_are_taken_and_a_ref_of_16_characters_too(lm):
 
 def test_lint_the_instructions_of_a_card_are_cut_at_2000_before_the_model_and_the_answer_says_how_many(lm):
     """A draft of 40 cards of 8 000 characters: the page cuts each card at 2 000 (``lintBody``), the agent cuts again and says how many it cut;
-    what reaches the model is at most 40 x 2 000 characters of instructions. Past 256 KiB (what POST /campaign itself refuses) the body is a 413."""
+    what reaches the model is at most 40 x 2 000 characters of instructions. Past 256 KiB the body is a 413."""
     turn_on(lm, "lint")
     lm.llm.reply = {"findings": []}
     cards = lint_cards(40, body="é" * 6000)   # 40 x 6 000 x 2 bytes = 480 KB: too big for the route, so with 3 000 below
@@ -796,9 +796,11 @@ def test_the_cardbody_body_bound_is_40_kib_and_the_widest_legal_body_fits(lm):
     assert raw(lm, "cardbody", b'{"x":"' + b"a" * (40 * 1024) + b'"}').status_code == 413
 
 
-def test_the_lint_body_bound_is_256_kib_like_the_creation(lm):
+def test_the_lint_body_bound_is_256_kib(lm):
     from test_campaign import _m
-    assert L.BODY_LIMITS == {"campaign": 20 * 1024, "cardbody": 40 * 1024, "lint": 256 * 1024} == {**L.BODY_LIMITS, "lint": _m("campaign").MAX_BODY_BYTES}
+    assert L.BODY_LIMITS == {"campaign": 20 * 1024, "cardbody": 40 * 1024, "lint": 256 * 1024}
+    # no longer the bound of the creation: ``POST /campaign`` takes whatever ``CampaignIn`` accepts, the review keeps a draft whose cards the page cut
+    assert L.BODY_LIMITS["lint"] < _m("campaign").MAX_BODY_BYTES
     assert L.MAX_BODY_BYTES == 8 * 1024, "the bound of every other route is unchanged"
     turn_on(lm, "lint")
     assert raw(lm, "lint", b'{"x":"' + b"a" * (256 * 1024) + b'"}').status_code == 413

@@ -526,8 +526,9 @@ export function CampaignDialog({ open, onClose, desks, boards, sceneBy, orders, 
   // what an order of this window says while it is in flight, and the outcome of a refusal or a failure (a success is read into the window)
   const inFlight = mine && (phase === 'counting' || phase === 'sending' || phase === 'verifying')
   const failed = out && !out.cancelled && !out.ok && (out.verb === 'campaign' || out.verb === 'launch' || out.verb === 'cancel_campaign')
-  const progress = inFlight || failed || (out?.cancelled && out.verb === 'campaign') ? <OrderProgress orders={orders} /> : null
-  const confirmBox = confirming ? <OrderConfirm orders={orders} /> : null
+  // only while the window is open: a closed window stays mounted, and an order host inside it would hide the page's own bar (Orders.jsx OrderBar)
+  const progress = open && (inFlight || failed || (out?.cancelled && out.verb === 'campaign')) ? <OrderProgress orders={orders} /> : null
+  const confirmBox = open && confirming ? <OrderConfirm orders={orders} /> : null
 
   const alertSlot = (
     <div className="oc-dg-al" role="alert" data-campaign-errors>

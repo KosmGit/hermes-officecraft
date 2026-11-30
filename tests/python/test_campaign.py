@@ -456,7 +456,8 @@ def test_a_422_never_echoes_the_input(world):
 
 
 def test_the_body_is_bounded(world):
-    r = world.post(f"{BASE}/campaign", content=b"{" + b" " * (260 * 1024) + b"}", headers={"content-type": "application/json"})
+    limit = _m("campaign").MAX_BODY_BYTES   # derived from the limits of the fields (test_campaign_fixes.py): past it, nothing is read
+    r = world.post(f"{BASE}/campaign", content=b"{" + b" " * limit + b"}", headers={"content-type": "application/json"})
     assert r.status_code == 413
 
 
