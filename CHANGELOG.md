@@ -28,6 +28,12 @@ and the project uses [Semantic Versioning](https://semver.org/).
 - README: a new banner, a guided tour with the common room, the sign of each state, a diagram of the two halves; every
   screenshot retaken on the current office.
 
+### Fixed
+
+- Scene: an agent that walks through the common room is drawn in front of the furniture it passes in front of and behind the furniture it
+  passes behind, wherever it goes (it used to vanish under a screen, a shelf or the sofa it walked in front of), and no longer
+  walks through the tree or the pumpkin of the season.
+
 ## [0.2.0] - 2026-11-25
 
 ### Added
