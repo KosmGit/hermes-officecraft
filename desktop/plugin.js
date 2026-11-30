@@ -187,7 +187,7 @@ function capUnreadable(flags) {
   if (keys.length <= UNREADABLE_MAX) return flags;
   return Object.fromEntries(keys.slice(keys.length - UNREADABLE_MAX).map((k) => [k, flags[k]]));
 }
-var keepCommand = (r, known2) => r.command || !known2.command ? r : { ...r, command: known2.command, commandCut: known2.commandCut };
+var keepCommand = (r, known2) => r.command || !known2.command ? r : { ...r, command: known2.command, commandCut: known2.commandCut, choices: known2.choices };
 function dropKey(obj, key) {
   if (!(key in obj)) return obj;
   const next = { ...obj };
@@ -420,7 +420,8 @@ function orderReducer(state2, action) {
       return { ...state2, phase: "counting", sendAt: action.now + UNDO_SECONDS * 1e3, left: UNDO_SECONDS, notice: null };
     case "tick": {
       if (state2.phase !== "counting") return state2;
-      const left2 = secondsLeft(state2.sendAt, action.now);
+      if (!Number.isFinite(action.now)) return state2;
+      const left2 = Math.min(UNDO_SECONDS, secondsLeft(state2.sendAt, action.now));
       return left2 > 0 ? left2 === state2.left ? state2 : { ...state2, left: left2 } : { ...state2, phase: "sending", left: 0 };
     }
     case "cancel":
@@ -428,6 +429,7 @@ function orderReducer(state2, action) {
       return { ...IDLE, outcome: { cancelled: true, reason: action.reason ?? null, verb: state2.order.verb, board: state2.order.board, task: state2.order.task, code: state2.order.code, choice: state2.order.choice, agent: state2.order.agent, title: state2.order.title, wasCounting: state2.phase === "counting" } };
     case "answered":
       if (state2.phase !== "sending") return refuse("wrong_phase");
+      if (!action.answer || typeof action.answer !== "object") return refuse("wrong_phase");
       return { ...state2, phase: "verifying", answer: action.answer };
     case "failed":
       if (state2.phase !== "sending") return refuse("wrong_phase");
@@ -657,7 +659,7 @@ var projectAt = (ox, oy, x, y, z = 0) => [ox + (x - y) * TW2, oy + (x + y) * TH2
 function hash(str4) {
   let h = 2166136261;
   for (const ch of str4) {
-    h ^= ch.charCodeAt(0);
+    h ^= ch.codePointAt(0);
     h = Math.imul(h, 16777619);
   }
   return h >>> 0;
@@ -1325,9 +1327,9 @@ var ROLE_MEMO = /* @__PURE__ */ new Map();
 var MEMO_MAX2 = 256;
 function detectRole(a) {
   const seen = ROLE_OF.get(a);
-  if (seen && seen.name === a.name && seen.description === a.description && seen.skills === a.skills && seen.copied === a.copiedSkills) return seen.best;
+  if (seen && seen.name === a.name && seen.description === a.description && seen.skills === a.skills && seen.n === (a.skills?.length ?? 0) && seen.copied === a.copiedSkills && seen.cn === (a.copiedSkills?.length ?? 0)) return seen.best;
   const best = detectRoleByKey(a);
-  ROLE_OF.set(a, { name: a.name, description: a.description, skills: a.skills, copied: a.copiedSkills, best });
+  ROLE_OF.set(a, { name: a.name, description: a.description, skills: a.skills, n: a.skills?.length ?? 0, copied: a.copiedSkills, cn: a.copiedSkills?.length ?? 0, best });
   return best;
 }
 var ROLE_OF = /* @__PURE__ */ new WeakMap();
@@ -1793,7 +1795,7 @@ function posterTip(p, { achName, date, tierName = "", readClock = "" }) {
 
 // src/scene/seating.js
 var RELAYS_MAX = 60;
-var pairKey = (a, b) => a < b ? `${a}|${b}` : `${b}|${a}`;
+var pairKey = (a, b) => JSON.stringify(a < b ? [a, b] : [b, a]);
 var byName = (p, q) => p < q ? -1 : p > q ? 1 : 0;
 function relayWeights(boards, names = null) {
   const allowed = names ? new Set(names) : null;
@@ -1810,7 +1812,7 @@ function relayWeights(boards, names = null) {
     }
   }
   return [...w.entries()].map(([k, n]) => {
-    const [a, c] = k.split("|");
+    const [a, c] = JSON.parse(k);
     return [a, c, n];
   }).sort((p, q) => q[2] - p[2] || byName(p[0], q[0]) || byName(p[1], q[1])).slice(0, RELAYS_MAX);
 }
@@ -2191,7 +2193,9 @@ function settingsBody(state2, change = {}) {
   };
 }
 function parseCap(text3, kind) {
-  const s = String(text3 ?? "").trim().replace(",", ".");
+  const typed = String(text3 ?? "").trim();
+  if (/^\d{1,3}(,\d{3})+$/.test(typed)) return null;
+  const s = typed.replace(",", ".");
   if (!/^\d+(\.\d+)?$/.test(s)) return null;
   const n = Number(s);
   if (!Number.isFinite(n)) return null;
@@ -2289,6 +2293,7 @@ function costKind(answer) {
 }
 function formatUsd(usd, lang4 = "en") {
   if (!Number.isFinite(usd)) return "";
+  if (usd > 0 && usd < 1e-4) return "< 0.0001".replace(".", new Intl.NumberFormat(lang4).format(1.1).charAt(1));
   const digits = usd === 0 ? 2 : usd < 0.01 ? 4 : 2;
   try {
     return new Intl.NumberFormat(lang4, { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(usd);
@@ -2674,7 +2679,10 @@ var TEMPLATES = Object.freeze([
   { id: "chain", n: { min: 1, max: 20, def: 4 }, bots: ["chain"] }
 ]);
 var templateOf = (id) => TEMPLATES.find((t) => t.id === id) || null;
-var clampN = (v, lim) => Math.max(lim.min, Math.min(lim.max, Math.round(Number(v)) || lim.def));
+var clampN = (v, lim) => {
+  const n = v === "" || v == null ? NaN : Math.round(Number(v));
+  return Math.max(lim.min, Math.min(lim.max, Number.isFinite(n) ? n : lim.def));
+};
 var EN = { step: (n) => `Step ${n}`, review: (n) => `Review of step ${n}`, audit: (n) => `Audit ${n}`, synth: () => "Synthesis", card: (n) => `Card ${n}`, phase: (k) => `Phase ${k}`, phaseCard: (k, n) => `Phase ${k}, card ${n}` };
 function templateCards(id, params, L = EN) {
   const tpl = templateOf(id);
@@ -3037,7 +3045,7 @@ var recruitBody = (id, mission, l) => ({ id, mission: String(mission ?? "").trim
 var reviseBody = (id, profile, l) => ({ id, profile: String(profile ?? ""), lang: lang(l) });
 var draftForgetBody = (id, feature) => ({ id, feature });
 var TAG = /<\s*\/?\s*[A-Za-z!?]/;
-var SCHEME = /(?<![a-z0-9])(?:javascript|vbscript|data|mailto|file|ftp|tel|sms|media|blob|https?|wss?):(?=[^\s*_])|[a-z0-9-]+\.[a-z]{2,}\/|(?<![0-9.])(?:[0-9]{1,3}\.){3}[0-9]{1,3}(?::[0-9]{1,5})?\/|(?<![a-z0-9])[a-z0-9][a-z0-9.-]{0,62}:[0-9]{2,5}\/|(?<![:/a-z0-9])\/\/[a-z0-9]/i;
+var SCHEME = /(?<![a-z0-9])(?:javascript|vbscript|data|mailto|file|ftp|tel|sms|media|blob|https?|wss?):(?=[^\s*_])|(?<![a-z0-9-])[a-z0-9-]+\.[a-z]{2,}\/|(?<![0-9.])(?:[0-9]{1,3}\.){3}[0-9]{1,3}(?:(?::[0-9]{1,5})?\/|:[0-9]{2,5}(?![0-9]))|\]\((?=\S)|(?<![a-z0-9])[a-z0-9][a-z0-9.-]{0,62}:[0-9]{2,5}\/|(?<![:/a-z0-9])\/\/[a-z0-9]/i;
 function modelTextOk(value, hi, { multiline = false, lo = 1 } = {}) {
   return typeof value === "string" && value.length >= lo && value.length <= hi && value.trim() !== "" && printable(value, multiline) && !TAG.test(value) && !value.includes("://") && !value.toLowerCase().includes("www.") && !SCHEME.test(value);
 }
@@ -3179,6 +3187,7 @@ function useLlm({ enabled = true, poll = false } = {}) {
 async function saveLlm(body, queryClient) {
   if (!rest) return { ok: false, reason: "unreachable" };
   try {
+    await queryClient?.cancelQueries?.({ queryKey: LLM_KEY });
     const res = await rest("/llm/settings", { method: "POST", body, timeoutMs: 8e3 });
     const state2 = toLlm(res);
     if (state2) queryClient?.setQueryData?.(LLM_KEY, state2);
@@ -3443,7 +3452,10 @@ var MEDIA_RE = /(media)(\s*:)/gi;
 var MENTION_RE = /@(?=(?:everyone|here|channel|all)\b)/gi;
 var SCHEME_RE = /\b([a-z][a-z0-9+.-]{1,15}):(?=\/\/)/gi;
 var MAILTO_RE = /\b(mailto|tel|sms):/gi;
-var DOMAIN_DOT_RE = /(?<=[a-z0-9])\.(?=[a-z]{2,24}(?:[^a-z0-9]|$))/gi;
+var DOMAIN_DOT_RE = /(?<=[a-z0-9\u0080-\uffff])\.(?=[a-z]{2,24}(?:[^a-z0-9]|$))/gi;
+var AT_RE = /(?<![A-Za-z0-9_])@(?=[A-Za-z0-9_])/g;
+var SLASH_RE = /(?<![A-Za-z0-9_/:.])\/(?=[A-Za-z])/g;
+var IPV4_RE = /(?<![0-9.])([0-9]{1,3})\.(?=[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}(?![0-9]))/g;
 var INERT = { "<": "‹", ">": "›", "[": "(", "]": ")" };
 var isNum = (v) => typeof v === "number" && Number.isFinite(v);
 var chars = (text3) => Array.from(text3);
@@ -3454,7 +3466,7 @@ function plain(text3) {
 }
 function inert(text3) {
   const t = text3.replace(/[<>[\]]/g, (c) => INERT[c]).replace(MEDIA_RE, "$1 $2").replace(MENTION_RE, `@${ZWSP}`).replace(SCHEME_RE, (_, s) => `${s}:${ZWSP}`);
-  return t.replace(MAILTO_RE, (_, s) => `${s}${ZWSP}:`).replace(DOMAIN_DOT_RE, `.${ZWSP}`);
+  return t.replace(MAILTO_RE, (_, s) => `${s}${ZWSP}:`).replace(AT_RE, `@${ZWSP}`).replace(SLASH_RE, `/${ZWSP}`).replace(IPV4_RE, (_, n) => `${n}.${ZWSP}`).replace(DOMAIN_DOT_RE, `.${ZWSP}`);
 }
 function styleFor(platform) {
   const kind = platform === "telegram" ? "html" : platform === "discord" ? "markdown" : "plain";
@@ -3499,14 +3511,15 @@ function span(seconds, lang4 = "en") {
   return s >= 60 ? `${Math.floor(s / 60)}${sp}${w.min}` : `${s}${sp}${w.s}`;
 }
 var num2 = (value, lang4) => {
-  const n = isNum(value) ? Math.round(value * 100) / 100 : 0;
+  const tie = isNum(value) && Number.isInteger(value * 8) && !Number.isInteger(value * 4);
+  const n = !isNum(value) ? 0 : tie ? (Math.floor(value * 100) + (Math.floor(value * 100) % 2 ? 1 : 0)) / 100 : Number(value.toFixed(2));
   return n.toFixed(2).replace(/0+$/, "").replace(/\.$/, "").replace(".", (WORDS[lang4] || WORDS.en).dec);
 };
 var money = (value, lang4) => (WORDS[lang4] || WORDS.en).dollar.replace("{}", num2(value, lang4)).replace(/ /g, lang4 !== "en" ? NBSP : " ");
 var int = (value, dflt = 0, top = 1e6) => isNum(value) ? Math.min(Math.max(Math.trunc(value), 0), top) : dflt;
 var age = (fact, now) => isNum(fact.since) && isNum(now) ? Math.max(now - fact.since, 0) : null;
 function cleanFact(fact) {
-  if (!fact || typeof fact !== "object" || !(fact.state in STATES)) return null;
+  if (!fact || typeof fact !== "object" || !Object.hasOwn(STATES, fact.state)) return null;
   const out = { state: fact.state, type: STATES[fact.state] };
   if (typeof fact.board === "string" && BOARD_RE.test(fact.board)) out.board = fact.board;
   if (typeof fact.task === "string" && TASK_RE.test(fact.task)) out.task = fact.task;
@@ -3522,7 +3535,7 @@ function headText(f, style) {
   const [code, rest0] = splitTitle(f.title);
   const rest3 = cut2(inert(rest0));
   const parts2 = [];
-  if (code) parts2.push(style.bold(style.esc(code)));
+  if (code) parts2.push(style.bold(style.esc(inert(code))));
   if (rest3) parts2.push(style.esc(rest3));
   return parts2.join(" ");
 }
@@ -3840,6 +3853,7 @@ function useNotify() {
 async function saveNotify(body, queryClient) {
   if (!rest2) return { ok: false, reason: "unavailable" };
   try {
+    await queryClient?.cancelQueries?.({ queryKey: NOTIFY_KEY });
     const res = await rest2("/notify", { method: "POST", body, timeoutMs: 8e3 });
     const state2 = toNotify(res);
     if (state2) queryClient?.setQueryData?.(NOTIFY_KEY, state2);
@@ -3929,11 +3943,14 @@ function relativeFormatter(locale) {
   return rtf;
 }
 function formatRelative(targetMs, nowMs, locale) {
-  if (typeof targetMs !== "number") return "";
+  if (!Number.isFinite(targetMs) || !Number.isFinite(nowMs)) return "";
   const diff = targetMs - nowMs;
   const rtf = relativeFormatter(locale);
-  for (const [unit, size] of UNITS) {
-    if (Math.abs(diff) >= size || unit === "second") return rtf.format(Math.round(diff / size), unit);
+  for (let i = UNITS.length - 1; i >= 0; i -= 1) {
+    const [unit, size] = UNITS[i];
+    const n = Math.round(diff / size);
+    const up = UNITS[i - 1];
+    if (!up || Math.abs(n) * size < up[1]) return rtf.format(n, unit);
   }
   return "";
 }
@@ -4452,8 +4469,11 @@ function axisTicks(fromMs, toMs2, lang4 = "en") {
   d.setMinutes(0, 0, 0);
   if (long) d.setHours(0);
   else d.setHours(Math.ceil(d.getHours() / (step / HOUR_MS)) * (step / HOUR_MS), 0, 0, 0);
+  let last = -Infinity;
   for (let ms2 = d.getTime(); ms2 < toMs2; ms2 += step) {
-    const t = long ? new Date(ms2).setHours(0, 0, 0, 0) : ms2;
+    const t = long ? new Date(ms2 + 12 * HOUR_MS).setHours(0, 0, 0, 0) : ms2;
+    if (t <= last) continue;
+    last = t;
     if (t <= fromMs || at2(t) < 0.08 || at2(t) > 0.92) continue;
     out.push({ ms: t, at: at2(t), label: long ? dd.format(t) : hh.format(t) });
   }
@@ -4646,7 +4666,8 @@ function nightWindow(nowMs, night = DEFAULT_NIGHT, off = localOffset) {
   const { y, m, d } = parts(nowMs, off);
   const spans = h1 <= h0 ? 1 : 0;
   for (let back = 0; back <= 2; back += 1) {
-    const from = localEpoch(y, m, d - back, h0, off);
+    let from = localEpoch(y, m, d - back, h0, off);
+    if (from > nowMs && from - HOUR_MS <= nowMs && parts(from - HOUR_MS, off).h === h0) from -= HOUR_MS;
     if (from > nowMs) continue;
     const end = localEpoch(y, m, d - back + spans, h1, off);
     return { from, to: Math.min(end, nowMs), end, ongoing: nowMs < end };
@@ -10576,7 +10597,7 @@ function quickstart(ctx) {
     const first = liveTasks(b).filter((t) => t.status === "done" && finite2(t.completedMs)).reduce((m, t) => m == null || t.completedMs < m ? t.completedMs : m, null);
     if (first == null) continue;
     const dt = first - b.createdMs;
-    if (dt >= 0 && dt < RULES_V2.quickstartMs && (!hit || first < hit.at)) hit = { at: first, board: b.slug, minutes: Math.floor(dt / 6e4) };
+    if (dt >= 0 && dt < RULES_V2.quickstartMs && (!hit || first < hit.at)) hit = { at: first, board: b.slug, minutes: Math.max(1, Math.floor(dt / 6e4)) };
   }
   return { value: hit ? 1 : 0, ms: hit?.at, fact: ["game.fact.quickstart", hit?.board, hit?.minutes] };
 }
@@ -11792,7 +11813,9 @@ var codeRef = (title) => {
 };
 function formatSpan(ms2) {
   const s = Math.max(0, Math.round((Number(ms2) || 0) / 1e3));
-  return s < 3600 ? `${Math.max(1, Math.round(s / 60))} min` : `${Math.floor(s / 3600)} h ${String(Math.round(s % 3600 / 60)).padStart(2, "0")}`;
+  if (s < 3600) return `${Math.max(1, Math.round(s / 60))} min`;
+  const m = Math.round(s / 60);
+  return `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")}`;
 }
 var refOf = (t) => codeRef(t?.title) || String(t?.id || "");
 var NAMED_MAX = 3;
@@ -13315,7 +13338,8 @@ function toSceneModel(office, extras = {}) {
     const last = a.lastActivityMs ?? null;
     return {
       name: a.name,
-      state: a.state || "unknown",
+      // a state is a key of the drawing's tables: a word that is also a property of every object (« constructor ») would read a function there
+      state: typeof a.state === "string" && a.state && !(a.state in Object.prototype) ? a.state : "unknown",
       home: a.home || null,
       description: p.description ?? a.description ?? "",
       skills: Array.isArray(p.skills) ? p.skills : [],
@@ -13567,7 +13591,7 @@ function buildBase(layout2, model) {
   };
   px.poly([P(0, 0, 0), P(0, Y, 0), P(0, Y, WH), P(0, 0, WH)], leftShade);
   const decals = [];
-  const centurions = decor.sober ? [] : decor.centurions;
+  const centurions = decor.sober ? [] : decor.centurions || [];
   pods.forEach((p) => {
     const wb = whiteboard(p, TW2, art);
     decals.push(wb);
@@ -14698,11 +14722,9 @@ function withMotion(layout2, res) {
     if (per.size > 8) per.clear();
     const bots = res.bots;
     const seats = [];
-    const mine = /* @__PURE__ */ new Set();
     const atDesk = /* @__PURE__ */ new Set();
     for (const s of layout2.lounge.seats) {
       const p = bots.get(s.agent.name);
-      mine.add(s.agent.name);
       if (!p) continue;
       if (p.at === "desk") {
         if (!p.walking) atDesk.add(s.agent.name);
@@ -14714,7 +14736,7 @@ function withMotion(layout2, res) {
         continue;
       }
       const sp = layout2.lounge.spots.find((x) => x.id === p.spot);
-      seats.push({ ...s, spot: p.spot, kind: sp ? sp.kind : s.kind, x: p.x, y: p.y, z: p.z, facing: p.facing, seat: p.seat, pose: p.pose, sleeping: p.sleeping });
+      seats.push(sp ? { ...s, spot: sp.id, kind: sp.kind, ...spotPoint(sp), pose: p.pose, sleeping: p.sleeping } : s);
     }
     const pods = layout2.pods.map((pod) => {
       let touched = false;
@@ -14730,7 +14752,7 @@ function withMotion(layout2, res) {
         }
         if (s.agent && p && p.at === "lounge") {
           const sp = layout2.lounge.spots.find((x) => x.id === (p.walking ? p.to : p.spot));
-          if (sp) seats.push(p.walking ? { spot: sp.id, agent: s.agent, kind: sp.kind, ...spotPoint(sp), hall: false, walking: true, pose: "walk" } : { spot: sp.id, agent: s.agent, kind: sp.kind, x: p.x, y: p.y, z: p.z, facing: p.facing, seat: p.seat, hall: false, pose: p.pose, sleeping: p.sleeping });
+          if (sp) seats.push(p.walking ? { spot: sp.id, agent: s.agent, kind: sp.kind, ...spotPoint(sp), hall: false, walking: true, pose: "walk" } : { spot: sp.id, agent: s.agent, kind: sp.kind, ...spotPoint(sp), hall: false, pose: p.pose, sleeping: p.sleeping });
           touched = true;
           return { ...s, agent: null, away: true };
         }
@@ -14762,7 +14784,7 @@ function labelOf(agent, tag) {
   return out;
 }
 var RANK2 = { waiting: 0, stale: 1, working: 2, active: 3 };
-var labelRank = ({ selected, state: state2 }) => selected ? -1 : RANK2[state2] ?? 4;
+var labelRank = ({ selected, state: state2 }) => selected ? -1 : Object.hasOwn(RANK2, state2) ? RANK2[state2] : 4;
 var DOT = 15;
 var inPoly = (pt, poly) => {
   let c = false;
@@ -15031,6 +15053,7 @@ function placeLabels({ agents, islands = [], sprites, frac, solids = [], S, size
   const islandsSeen = indexOf([]);
   for (const it of [...islands].sort((p, q) => (q.key === "hall") - (p.key === "hall"))) {
     const sizes = it.sizes || [{ w: it.w, h: it.h, mode: "full" }];
+    if (!sizes.length) continue;
     const others = indexOf(wallBoards.filter((r) => r.board !== it.key));
     const hard = { hit: (r, g) => solid.hit(r, g) || others.hit(r, g) || islandsSeen.hit(r, 4) };
     const spots = (it.spots || [{ a: it.a, span: it.span, drop: it.drop }]).map((sp2) => ({ ...sp2, a: [sp2.a[0] * S, sp2.a[1] * S], span: sp2.span * S }));
@@ -15635,7 +15658,7 @@ function mailRoom(px, x, ops) {
     const [sx, sy] = px.P(x + 0.08 + i % 4 * 0.21, 0.22, 33 - Math.floor(i / 4) * 5);
     for (let t = 0; t < 4; t++) for (let u = 0; u < 4; u++) px.put(Math.round(sx) + u, Math.round(sy) - t + Math.floor(u / 2), hx("#4a3220"));
     if (p) {
-      const on = gatewayDown(ops) ? "#8a8f99" : PLATFORM_COLOR[p.state] || "#ff4b3e";
+      const on = gatewayDown(ops) ? "#8a8f99" : Object.hasOwn(PLATFORM_COLOR, p.state) ? PLATFORM_COLOR[p.state] : "#ff4b3e";
       px.put(Math.round(sx) + 1, Math.round(sy) - 1, hx("#f4f1ea"));
       px.put(Math.round(sx) + 2, Math.round(sy) - 1, hx("#f4f1ea"));
       px.put(Math.round(sx) + 3, Math.round(sy) - 3, E(hx(on)), true);
@@ -15806,7 +15829,7 @@ function drawScene(layout2, base, model, frame = 0, opts = null) {
       }
     } else plant(px, ax, 0.45, true);
   });
-  if (!sober) trophyCabinetLeft(px, layout2.cabinetY, achievementIds(decor), decor.medals || null);
+  if (!sober) trophyCabinetLeft(px, layout2.cabinetY, achievementIds(decor), decor.medals?.length ? decor.medals : null);
   const L0 = lounge.x0;
   powerPanel(px, 0, 2.2, frame, ops);
   mailRoom(px, L0 + 4.3, ops);
@@ -16101,7 +16124,7 @@ var STATE_ICONS = Object.freeze({
   unknown: ["..#####..", ".##...##.", ".##...##.", "......##.", "....###..", "....#....", ".........", "....#....", "....#...."]
 });
 function stateIconCells(state2) {
-  const art = STATE_ICONS[state2] || STATE_ICONS.unknown;
+  const art = Object.hasOwn(STATE_ICONS, state2) ? STATE_ICONS[state2] : STATE_ICONS.unknown;
   const out = [];
   art.forEach((row, y) => {
     for (let x = 0; x < row.length; x++) if (row[x] === "#") out.push([x, y]);
@@ -17375,7 +17398,8 @@ function layout(cards, W) {
   return { pos, rows, W, H: Math.max(0, y - LV) + PAD2 + 4, NW, NH, compact, bands, LBL, PAD: PAD2, avail };
 }
 var mid = (a, b) => (a + b) / 2;
-function rounded(pts, r = 8) {
+function rounded(all, r = 8) {
+  const pts = all.filter((q, i) => i === 0 || q[0] !== all[i - 1][0] || q[1] !== all[i - 1][1]);
   let d = `M${pts[0][0]} ${pts[0][1]}`;
   for (let i = 1; i < pts.length - 1; i++) {
     const [p, c, n] = [pts[i - 1], pts[i], pts[i + 1]];
@@ -17862,7 +17886,7 @@ function lintShown(kept2, draft) {
   if (kept2.sig !== lintSignature(draft)) return { view: null, cleared: true };
   const code = codes(draft);
   const live = new Set(workCards(draft).map((c) => c.id));
-  const say2 = (text3) => text3.replace(/[A-Za-z0-9_-]+/g, (w) => live.has(w) && code[w] ? code[w] : w);
+  const say2 = (text3) => text3.replace(/[A-Za-z0-9]+/g, (w) => live.has(w) && code[w] ? code[w] : w);
   const findings = kept2.findings.filter((f) => live.has(f.ref)).map((f) => ({ ...f, text: say2(f.text), code: code[f.ref] ?? "" }));
   return { view: { ...kept2, findings, set_aside: kept2.findings.length - findings.length }, cleared: false };
 }
@@ -20266,8 +20290,8 @@ function CampaignDialog({ open, onClose, desks, boards, sceneBy, orders, writes,
   ] }) : null;
   const inFlight = mine && (phase === "counting" || phase === "sending" || phase === "verifying");
   const failed = out && !out.cancelled && !out.ok && (out.verb === "campaign" || out.verb === "launch" || out.verb === "cancel_campaign");
-  const progress = inFlight || failed || out?.cancelled && out.verb === "campaign" ? /* @__PURE__ */ jsx11(OrderProgress, { orders }) : null;
-  const confirmBox = confirming ? /* @__PURE__ */ jsx11(OrderConfirm, { orders }) : null;
+  const progress = open && (inFlight || failed || out?.cancelled && out.verb === "campaign") ? /* @__PURE__ */ jsx11(OrderProgress, { orders }) : null;
+  const confirmBox = open && confirming ? /* @__PURE__ */ jsx11(OrderConfirm, { orders }) : null;
   const alertSlot = /* @__PURE__ */ jsxs10("div", { className: "oc-dg-al", role: "alert", "data-campaign-errors": true, children: [
     win.step === "compose" && attempted ? issues.slice(0, 4).map((i, k) => /* @__PURE__ */ jsx11(Notice, { tone: "bad", icon: "alert", children: issueText(i) }, `${i.code}${i.id || i.phase || ""}${k}`)) : null,
     win.step === "compose" && attempted && issues.length > 4 ? /* @__PURE__ */ jsx11(Notice, { tone: "bad", icon: "alert", children: t("campaign.issue.more", issues.length - 4) }) : null
@@ -20861,14 +20885,17 @@ function DescriptionRow({ agent, description, cut: cut3 = false, isDefault, orde
     }
   };
   const useOffer = async () => {
-    const got = await actions.readDraft("revise", offerHere.id);
+    const mine2 = ++token.current;
+    const did = offerHere.id;
+    const got = await actions.readDraft("revise", did);
+    if (mine2 !== token.current) return;
     if (!got) {
       setRefusal(refusalOf({ answer: { reason: "expired" } }));
       setPhase("refused");
-      actions.forgetDraft("revise", offerHere.id);
+      actions.forgetDraft("revise", did);
       return;
     }
-    show({ fiche: got.fiche }, offerHere.id);
+    show({ fiche: got.fiche }, did);
   };
   const ignore = () => {
     setPhase("idle");
@@ -21326,7 +21353,9 @@ function ApprovalRow({ row, orders, nowMs, grouped, filtered = false, sceneAgent
       "data-approval-choice": c,
       "aria-disabled": busy ? true : void 0,
       "aria-describedby": `oc-ch-${req.requestId}-${c}`,
-      onClick: () => orders.requestApproval(req, c),
+      onClick: () => {
+        if (!busy) orders.requestApproval(req, c);
+      },
       children: [
         t(`approvals.choice.${c}`),
         /* @__PURE__ */ jsx20(RiskDot, { risk: choiceRisk(c), t })
@@ -24863,8 +24892,9 @@ function dayRanges(nowMs, n = DAYS_SHOWN) {
     from.setDate(from.getDate() - i);
     const next = new Date(from);
     next.setDate(next.getDate() + 1);
+    next.setHours(0, 0, 0, 0);
     const fromMs = from.getTime();
-    const toMs2 = i === 0 ? nowMs : next.getTime() - 1e3;
+    const toMs2 = i === 0 ? nowMs : next.getTime();
     out.push({ fromMs, toMs: toMs2, fromS: Math.floor(fromMs / 1e3), toS: Math.max(Math.floor(fromMs / 1e3) + 1, Math.floor(toMs2 / 1e3)), past: i > 0 });
   }
   return out;
@@ -26234,7 +26264,7 @@ function SettingsFormLlm({ actions = null }) {
     if (error) errorRef.current?.scrollIntoView?.({ block: "nearest" });
   }, [error]);
   const title = /* @__PURE__ */ jsx41(WhereLine, { where: "server", name: t("llm.title"), tip: t("llm.hint") });
-  if (query.isError) return /* @__PURE__ */ jsxs37(Fragment22, { children: [
+  if (query.isError && !state2) return /* @__PURE__ */ jsxs37(Fragment22, { children: [
     title,
     /* @__PURE__ */ jsx41("p", { className: "oc-sx-warn", "data-llm-unavailable": true, children: t("llm.unavailable") })
   ] });
@@ -26527,7 +26557,7 @@ function SettingsFormNotify() {
     if (error) errorRef.current?.scrollIntoView?.({ block: "nearest" });
   }, [error]);
   const title = /* @__PURE__ */ jsx42(WhereLine, { where: "server" });
-  if (query.isError) return /* @__PURE__ */ jsxs38(Fragment23, { children: [
+  if (query.isError && !state2) return /* @__PURE__ */ jsxs38(Fragment23, { children: [
     title,
     /* @__PURE__ */ jsx42("p", { className: "oc-sx-warn", "data-notify-unavailable": true, children: t("notify.unavailable") })
   ] });
@@ -27923,6 +27953,7 @@ function OfficePage({ ctx }) {
           {
             office,
             profiles,
+            onProject: setProject,
             nowMs,
             night,
             selected: picked?.name ?? null,
@@ -28078,7 +28109,7 @@ function OfficePage({ ctx }) {
     } }) : null,
     roster.data && writes.includes("campaign") ? /* @__PURE__ */ jsx47(CampaignDialog, { open: campaignOpen, onClose: closeCampaign, desks, boards: liveOffice.boards, sceneBy: sceneByName, orders, writes, replay: replayOn }) : null,
     usageOpen ? /* @__PURE__ */ jsx47(UsageDialog, { open: usageOpen, onClose: closeUsage, ctx, usageServed: reads.includes("usage"), replayServed }) : null,
-    showBadge && vitrineOpen ? /* @__PURE__ */ jsx47(Vitrine, { open: vitrineOpen, onClose: closeVitrine, game, office: liveOffice, readMs: live.dataUpdatedAt || nowMs, nowMs, onPostcard: postcard, t }) : null,
+    showBadge && vitrineOpen ? /* @__PURE__ */ jsx47(Vitrine, { open: vitrineOpen, onClose: closeVitrine, game, office: liveOffice, readMs: live.dataUpdatedAt || nowMs, nowMs, onPostcard: narrow && panelOpen ? null : postcard, t }) : null,
     llmOn ? /* @__PURE__ */ jsx47(DecorDialog, { open: decorOpen, onClose: closeDecor }) : null,
     llmOn ? /* @__PURE__ */ jsx47(SeatingDialog, { open: seatOpen, onClose: closeSeat, weights, choice: seatChoice, onChoice: setSeatChoice }) : null
   ] }) });

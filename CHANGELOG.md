@@ -34,6 +34,31 @@ and the project uses [Semantic Versioning](https://semver.org/).
   passes behind, wherever it goes (it used to vanish under a screen, a shelf or the sofa it walked in front of), and no longer
   walks through the tree or the pumpkin of the season.
 
+### Fixed
+
+- Campaign window: a link that had to go round a row no longer disappears from the graph; a template asked for 0 cards writes its
+  minimum; a campaign of 40 cards with full instructions is no longer refused for its size; a failed launch is shown and the 6 s
+  cancel stays reachable when the campaign window is closed.
+- Scene: an island label filters its project when clicked; it no longer lands on an agent standing behind it; labels and agents of
+  the common room follow the room at once when a project is added; a walker goes round the season's tree.
+- Notifications: a recipient Hermes does not list for one pass keeps its memory (what happened meanwhile is told when it is back);
+  a scheduled job that delivers to several places gives one recipient per place; the "call cap reached" alert counts what the cap counts.
+- LLM budget: typing "1,000" in a cap is refused instead of read as 1; a positive cost is never shown as zero.
+- Durations and dates: no more "1 h 60" or "60 minutes ago"; the usage chart and the replay graduations are right on the days the
+  clocks change, and the chart no longer leaves the last second of a day out.
+- Approvals: a request seen again keeps the answers it allowed; a second click while an order is out asks nothing.
+- Settings: one failed re-read no longer replaces the LLM or Notifications tab by "unavailable", and no longer brings back the
+  settings from before a save. Agent sheet: a revision read for one agent is never shown on another.
+- An order already handled is not run again when it is replayed while the journal loads after a restart; one damaged line no longer
+  makes the journal unreadable.
+
+### Security
+
+- Notifications: a card code that is a domain, a "/command", an "@name" and a dotted address in a title are no longer left tappable.
+- The monthly LLM cap stays closed when the spending cannot be read (it was read as an empty month, then written back).
+- Cancelling a campaign never archives a card another author put under the campaign's key.
+- A text written by a model may not hold an address with its port nor a Markdown link.
+
 ## [0.2.0] - 2026-11-25
 
 ### Added
