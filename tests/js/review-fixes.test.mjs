@@ -17,9 +17,8 @@ import { UNDO_SECONDS, initialOrderState, orderReducer } from '../../src/core/or
 import { axisTicks, nightWindow } from '../../src/core/replay.js'
 import { formatRelative } from '../../src/core/time.js'
 import { dayRanges } from '../../src/core/usage.js'
-import { TW2 } from '../../src/scene/constants.js'
 import {
-  boardAnchors, buildBase, decorMap, detectRole, drawScene, labelRank, layoutScene, onCharacters, placeLabels, spriteBoxes, stateIconCells, toSceneModel
+  boardAnchors, buildBase, decorMap, detectRole, drawScene, islandSpots, labelRank, layoutScene, onCharacters, placeLabels, solidRects, spriteBoxes, stateIconCells, toSceneModel
 } from '../../src/scene/index.js'
 import { geometrySig, roomStep } from '../../src/scene/room.js'
 import { relayWeights } from '../../src/scene/seating.js'
@@ -265,10 +264,12 @@ test('an island label never lands on a character: one bot standing (it waits) in
       assert.equal(L.W, L0.W)
       const sprites = spriteBoxes(L, { art: true, marker: false })
       const bas = new Map(boardAnchors(L).map(b => [b.slug, b]))
-      const islands = L.pods.map(p => ({ key: p.b.slug, sizes: [{ w: 96, h: 20, mode: 'full' }, { w: 54, h: 20, mode: 'short' }, { w: 15, h: 15, mode: 'dot' }], a: [bas.get(p.b.slug).sx, bas.get(p.b.slug).sy], span: (p.w / 2) * TW2 }))
+      // the placer as the page calls it (src/ui/OfficeScene.jsx): the island's spots and the room's furniture
+      const islands = L.pods.map(p => ({ key: p.b.slug, sizes: [{ w: 96, h: 20, mode: 'full' }, { w: 54, h: 20, mode: 'short' }, { w: 15, h: 15, mode: 'dot' }], spots: islandSpots(bas.get(p.b.slug)) }))
+      const solids = solidRects(L)
       for (const Sc of [1, 1.25, 1.5, 2, 3]) {
         scenes++
-        const res = placeLabels({ agents: m.agents.map(a => ({ name: a.name, w: 64, h: 18, state: a.state })), islands, sprites, frac, S: Sc, size: { w: L.W * Sc, h: L.H * Sc } })
+        const res = placeLabels({ agents: m.agents.map(a => ({ name: a.name, w: 64, h: 18, state: a.state })), islands, sprites, frac, solids, S: Sc, size: { w: L.W * Sc, h: L.H * Sc } })
         const bad = onCharacters(res.placed.filter(p => p.kind === 'island'), sprites, Sc)
         assert.deepEqual(bad, [], `boards=${nB} bots=${nB * per} scale=${Sc} waiting=bot${w}`)
       }
