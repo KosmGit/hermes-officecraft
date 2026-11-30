@@ -233,11 +233,11 @@ function indexOf(rects, cell = 32) {
 /** The widths a label may take, widest first: its natural width, then narrower by steps of 4 down to `min` (the name is ellipsised), by size in turn. */
 function widthsOf(sizes) {
   const out = []
-  for (const v of sizes) {
+  for (const [g, v] of sizes.entries()) {
     const w = Math.ceil(v.w)
     const min = Math.min(w, Math.ceil(v.min ?? v.w))
-    for (let x = w; x >= min; x -= 4) out.push({ w: x, h: v.h, mode: v.mode || 'full', cut: x < w })
-    if (min < w && (w - min) % 4) out.push({ w: min, h: v.h, mode: v.mode || 'full', cut: true })
+    for (let x = w; x >= min; x -= 4) out.push({ w: x, h: v.h, mode: v.mode || 'full', cut: x < w, g })
+    if (min < w && (w - min) % 4) out.push({ w: min, h: v.h, mode: v.mode || 'full', cut: true, g })
   }
   return out
 }
@@ -273,9 +273,10 @@ export function placeIsland({ sizes, spots, a, span, drop, solid, soft = [], ins
   const tries = (spots || [{ a, span, drop, kind: 'floor' }]).map((sp, order) => {
     const [first, last] = sp.drop || [3, 56]
     const edgeAt = x => ({ x, y: sp.a[1] + (x - sp.a[0]) * SLOPE })
-    for (const v of list) {
+    const fit = v => {
       let best = null
-      for (let k = 0; k <= sp.span; k += 4) {
+      // a column k away costs at least 0.3 k: once the best costs no more, no column further out can beat it
+      for (let k = 0; k <= sp.span && !(best && best.c <= k * 0.3); k += 4) {
         for (const cx of k ? [sp.a[0] + k, sp.a[0] - k] : [sp.a[0]]) {
           const e = edgeAt(cx)
           for (let i = 0; i <= (last - first) / 2; i++) {   // the nearest free spot of this column to its preferred drop
@@ -288,7 +289,22 @@ export function placeIsland({ sizes, spots, a, span, drop, solid, soft = [], ins
           }
         }
       }
-      if (best) return { rect: best.r, edge: best.edge, kind: sp.kind || 'floor', mode: v.mode, w: v.w, cut: v.cut, clear: true, rank: (MODE_RANK[v.mode] ?? 2) + order * 0.5 }
+      return best
+    }
+    const won = (v, best) => ({ rect: best.r, edge: best.edge, kind: sp.kind || 'floor', mode: v.mode, w: v.w, cut: v.cut, clear: true, rank: (MODE_RANK[v.mode] ?? 2) + order * 0.5 })
+    // within a size a narrower label fits wherever a wider one does (same middle, a smaller rectangle): the full width first, then the
+    // narrowest, and the widest that fits in between is found by halving
+    for (let s = 0; s < list.length;) {
+      let e = s
+      while (e + 1 < list.length && list[e + 1].g === list[s].g) e++
+      const full = fit(list[s])
+      if (full) return won(list[s], full)
+      if (e > s && fit(list[e])) {
+        let [lo, hi] = [s + 1, e]
+        while (lo < hi) { const mid = (lo + hi) >> 1; if (fit(list[mid])) hi = mid; else lo = mid + 1 }
+        return won(list[lo], fit(list[lo]))
+      }
+      s = e + 1
     }
     return null
   }).filter(Boolean)

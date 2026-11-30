@@ -277,3 +277,13 @@ test('solidRects covers every corner of the projected desks and chairs (each str
   }
   assert.equal(missed, 0, `${missed} corners outside every rectangle`)
 })
+
+test('placeIsland: a long name whose floor is taken finds its board without testing every width (a bounded number of probes)', () => {
+  let probes = 0
+  const jam = [{ x0: 0, y0: 100, x1: 800, y1: 600 }]
+  const solid = { hit: (r, g = 0) => { probes++; return jam.some(b => r.x0 < b.x1 + g && r.x1 > b.x0 - g && r.y0 < b.y1 + g && r.y1 > b.y0 - g) } }
+  const sizes = [{ w: 226, min: 108, h: 24, mode: 'full' }, { w: 190, min: 73, h: 24, mode: 'short' }, { w: 24, h: 24, mode: 'dot' }]
+  const got = placeIsland({ sizes, spots: [floorAt(400, 190, 112), { a: [400, 60], span: 80, drop: [2, 60], kind: 'wall' }], solid, gap: 2 })
+  assert.deepEqual([got.kind, got.mode, got.w], ['wall', 'full', 226])
+  assert.ok(probes < 20000, `${probes} probes (every width of every size, every column and every drop: about 100 000)`)
+})
