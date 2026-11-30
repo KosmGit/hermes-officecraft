@@ -9,6 +9,8 @@ import { buildRoster } from '../../src/core/roster.js'
 import * as scene from '../../src/scene/index.js'
 import * as labels from '../../src/scene/labels.js'
 import { DESK_Z, SEAT_Z, TD, projectAt } from '../../src/scene/constants.js'
+import { whiteboard } from '../../src/scene/base.js'
+import { hslc } from '../../src/scene/color.js'
 import { SCENE_CSS } from '../../src/ui/sceneStyles.js'
 import { readFileSync } from 'node:fs'
 
@@ -226,4 +228,23 @@ test('a name too long is ellipsised by the stylesheet (the whole name stays in t
   assert.match(island, /title=\{t\('ux\.isl\.filter', board\.slug\)\}/, 'the whole name in the tooltip')
   assert.match(island, /aria-label=\{`\$\{t\('ux\.dock\.chip', board\.slug, progress\)\}/, 'and in the accessible name')
   assert.doesNotMatch(SCENE_CSS, /\.oc-ring\{[^}]*overflow:hidden/)
+})
+
+test('the whiteboard of a project wears the colour of its rug on its top bar, only in the second art direction', () => {
+  const pod = { b: { counts: { todo: 2, running: 1, done: 3 } }, wx0: 2, ww: 4, hue: 200 }
+  const plain = whiteboard(pod)
+  const tinted = whiteboard(pod, 16, true)
+  const classic = whiteboard(pod, 16, false)
+  let moved = 0
+  for (let z = plain.z0; z <= plain.z1; z += 0.5) {
+    for (let x = plain.s0; x <= plain.s1; x += 0.5) {
+      assert.deepEqual(classic.f(x, z), plain.f(x, z), 'the first art direction is untouched')
+      if (JSON.stringify(tinted.f(x, z)) !== JSON.stringify(plain.f(x, z))) {
+        moved++
+        assert.ok(plain.z1 - z < 3.4, 'only the top bar changes')
+        assert.deepEqual(tinted.f(x, z), hslc(200, 55, 50))
+      }
+    }
+  }
+  assert.ok(moved > 20, `${moved} samples of the bar`)
 })

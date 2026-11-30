@@ -25,8 +25,8 @@ function paneColor(s, z, s0, s1, z0, z1, night, view = 'park') {
   return viewColor(view, s, v, Hd, night) || viewColor('park', s, v, Hd, night)
 }
 
-/** A board's whiteboard: one column of sticky notes per kind of card, one note per real card (a full column ends with a "+"). */
-export function whiteboard(p, TW = TW2) {
+/** A board's whiteboard: one column of sticky notes per kind of card, one note per real card (a full column ends with a "+"). `tint`: its top bar is the colour of the project's rug (the island label sits on it). */
+export function whiteboard(p, TW = TW2, tint = false) {
   const s0 = (p.wx0 + 0.2) * TW
   const s1 = (p.wx0 + p.ww - 0.2) * TW
   const z0 = 30
@@ -46,6 +46,7 @@ export function whiteboard(p, TW = TW2) {
     f: (s, z) => {
       const u = s - s0
       const v = z1 - z
+      if (tint && v >= 0 && v < 3.4 && u >= 0 && u <= s1 - s0) return hslc(p.hue, 55, 50)
       if (u < 1.5 || u > s1 - s0 - 1.5 || v < 1.5 || v > z1 - z0 - 1.5) return PAL.wbFrame
       const ci = Math.max(0, Math.min(3, Math.floor((u - 2) / cw)))
       const cu = u - 2 - ci * cw
@@ -229,7 +230,7 @@ export function buildBase(layout, model) {
   const decals = []
   const centurions = decor.sober ? [] : decor.centurions
   pods.forEach(p => {
-    const wb = whiteboard(p)
+    const wb = whiteboard(p, TW2, art)
     decals.push(wb)
     if (centurions.includes(p.b.slug)) decals.push(plaque(wb.s1 + 4, 40))
   })
