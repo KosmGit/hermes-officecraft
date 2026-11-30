@@ -75,8 +75,8 @@ MAX_BODY_BYTES = 8 * 1024
 # what the route's own text limits need at 4 bytes a character (the widest UTF-8), plus the envelope (id, lang, keys: < 1 KiB):
 #   campaign  goal 120 + notes 4 000 characters                       = 16 480 B  -> 20 KiB
 #   cardbody  goal 120 + title 120 + instructions 8 000 characters    = 32 960 B  -> 40 KiB
-#   lint      up to 40 cards of the draft: ``POST /campaign`` takes 256 KiB, so a draft that route would create is a draft this one takes
-#             (the page cuts each card's instructions to ``LINT_BODY_SENT`` before posting, the agent cuts them again before the model).
+#   lint      up to 40 cards of the draft, 256 KiB: the page cuts each card's instructions to ``LINT_BODY_SENT`` before posting (the agent
+#             cuts them again before the model), so this stays far under what ``POST /campaign`` takes for the full texts.
 BODY_LIMITS: dict[str, int] = {"campaign": 20 * 1024, "cardbody": 40 * 1024, "lint": 256 * 1024}
 THOUGHT_EVERY_S = 60          # bubbles: one call per minute at most, all agents at work grouped
 THOUGHT_TTL_S = 300           # a bubble is forgotten after 5 minutes
@@ -432,9 +432,11 @@ _TAG_RE = re.compile(r"<\s*/?\s*[A-Za-z!?]")
 # a link without « :// »: a scheme glued to what follows, or a domain with a path. Narrower than ``_LINK_RE`` (the bubbles'): a SOUL is
 # long markdown and « Role:** » must not refuse it. A bare file name (llm.py, global.css) stays allowed. GLUED = the colon is followed by
 # something other than a blank, ``*`` or ``_`` (« check the data: date… », « **Data:** », « JavaScript: ES modules » are words, not links).
-# Also an address without a name: an IPv4 or a « host:port » followed by a path, and a protocol-relative « //host ».
+# Also an address without a name: an IPv4 or a « host:port » followed by a path, an IPv4 with its port (« curl 203.0.113.7:8080 » needs
+# no path; « name.tld:120 » alone stays allowed, it is how a line of a file is written), a protocol-relative « //host », and the
+# « ](… » of a Markdown link, whatever it points at.
 _SCHEME_RE = re.compile(r"(?<![a-z0-9])(?:javascript|vbscript|data|mailto|file|ftp|tel|sms|media|blob|https?|wss?):(?=[^\s*_])|[a-z0-9-]{1,63}\.[a-z]{2,24}/"
-                        r"|(?<![0-9.])(?:[0-9]{1,3}\.){3}[0-9]{1,3}(?::[0-9]{1,5})?/|(?<![a-z0-9])[a-z0-9][a-z0-9.-]{0,62}:[0-9]{2,5}/|(?<![:/a-z0-9])//[a-z0-9]",
+                        r"|(?<![0-9.])(?:[0-9]{1,3}\.){3}[0-9]{1,3}(?:(?::[0-9]{1,5})?/|:[0-9]{2,5}(?![0-9]))|\]\((?=\S)|(?<![a-z0-9])[a-z0-9][a-z0-9.-]{0,62}:[0-9]{2,5}/|(?<![:/a-z0-9])//[a-z0-9]",
                         re.IGNORECASE)
 LENGTH_SLACK = 2000   # above this a text is not « a bit long », it is wrong: no relaunch
 
@@ -1116,6 +1118,7 @@ class Engine:
         self._busy_info: dict[str, Optional[dict]] = {lane: None for lane in LANES}
         self._reserved: dict[str, float] = {lane: 0.0 for lane in LANES}   # worst cost of a priced call in flight, per lane
         self._state = threading.RLock()    # read-modify-write of the stored state
+        self._owed: list[dict] = []        # calls made whose count could not be written (the ledger was unreadable right after them): added to the next good read
         self._answers: OrderedDict[str, dict] = OrderedDict()
         self._drafts: dict[str, dict] = {}   # { feature: draft } kept in memory only, 30 minutes (``DRAFT_TTL_S``), never in the stored state
         self._thoughts: dict[str, dict] = {}   # { profile: {text, at, hash} }, in memory only
@@ -1185,11 +1188,27 @@ class Engine:
         return cleaned
 
     def spend(self) -> dict:
-        now = self.clock()
+        """The month's spending for a VIEW (``GET /llm``, the ``spend`` of an answer, the budget alert): a ledger that cannot be read
+        shows an empty month instead of failing the page. Nothing that decides or writes may use it: see ``_ledger``."""
         try:
-            raw = self._store().get(SPEND_KEY, None)
-        except Exception:   # noqa: BLE001
-            raw = None
+            return self._ledger()
+        except Exception as exc:   # noqa: BLE001 - the class only
+            log.warning("hermes-officecraft llm spending unreadable: %s", type(exc).__name__)
+            return empty_spend(self.clock())
+
+    def _ledger(self) -> dict:
+        """The month's spending for a DECISION or a WRITE (the caps, the write-back before a call, the count after it). A store that
+        fails the read RAISES: an unreadable ledger is not an empty month. Read as one, it would let a capped call through and, written
+        back, erase what the month already spent. The calls counted while the store could not be read (``_owed``) are in it."""
+        now = self.clock()
+        out = self._parse_spend(self._store().get(SPEND_KEY, None), now)
+        for entry in list(self._owed):
+            if _month(entry["now"]) == out["month"]:
+                self._count(out, **entry)
+        return out
+
+    @staticmethod
+    def _parse_spend(raw: Any, now: float) -> dict:
         base = empty_spend(now)
         if not isinstance(raw, dict) or raw.get("month") != base["month"]:
             return base   # a new month starts at zero (the old one is overwritten at the next call)
@@ -1341,13 +1360,22 @@ class Engine:
         store that refuses the write (quota, full disk, read-only file) refuses the call. Otherwise the cap would stay open."""
         try:
             with self._state:
-                self._store().set(SPEND_KEY, self.spend())
+                self._store().set(SPEND_KEY, self._ledger())   # a failed READ refuses the call too, and nothing derived from it is written
+                self._owed.clear()                             # what was owed is in the ledger just written
         except Exception as exc:   # noqa: BLE001 - the reason is a code, never the text of the exception
-            log.warning("hermes-officecraft llm: the spending cannot be written (%s), no call is made", type(exc).__name__)
+            log.warning("hermes-officecraft llm: the spending cannot be read or written (%s), no call is made", type(exc).__name__)
+            raise Refusal("unavailable") from None
+
+    def _ledger_or_refuse(self) -> dict:
+        """The ledger for a cap check: a store that cannot say what was spent refuses the call (``unavailable``), it does not open the cap."""
+        try:
+            return self._ledger()
+        except Exception as exc:   # noqa: BLE001 - the reason is a code, never the text of the exception
+            log.warning("hermes-officecraft llm: the spending cannot be read (%s), no call is made", type(exc).__name__)
             raise Refusal("unavailable") from None
 
     def _unpriced_caps(self, feature: str, settings: dict, price: Optional[dict]) -> None:
-        spend = self.spend()
+        spend = self._ledger_or_refuse()
         last_cost = (spend["last"].get(feature) or {}).get("usd") or 0.0
         if price is None and (spend["usd"] >= settings["capUsd"] or spend["usd"] + last_cost > settings["capUsd"]):
             raise Refusal("cap_reached", cap="usd")
@@ -1360,7 +1388,7 @@ class Engine:
         chars = len(instructions) + len(json.dumps(schema)) + len(json.dumps(payload, ensure_ascii=False))
         worst = worst_cost(price, chars, max_tokens_for(feature, route))
         with self._state:   # check and reserve at once: the other lane checks against this reservation
-            if self.spend()["usd"] + self._reserved_by_others(route["lane"]) + worst > settings["capUsd"]:
+            if self._ledger_or_refuse()["usd"] + self._reserved_by_others(route["lane"]) + worst > settings["capUsd"]:
                 raise Refusal("cap_reached", cap="usd")   # before any call: the dollar cap is never passed on a priced model
             self._reserved[route["lane"]] = worst   # released when the call ends (``_run``)
 
@@ -1499,18 +1527,32 @@ class Engine:
         return answer
 
     def _record(self, feature: str, now: float, *, usd: Optional[float], status: str, model: Any, provider: Any, priced: bool) -> None:
+        entry = {"feature": feature, "now": now, "usd": usd, "status": status, "model": model, "provider": provider, "priced": priced}
         with self._state:
-            spend = self.spend()
-            spend["calls"] += 1
-            spend["byFeature"][feature]["calls"] += 1
-            if priced:
-                spend["usd"] = round(spend["usd"] + usd, 6)
-                spend["byFeature"][feature]["usd"] = round(spend["byFeature"][feature]["usd"] + usd, 6)
-            else:
-                spend["unpriced"] += 1
-            spend["last"][feature] = {"usd": usd, "at": now, "model": _reported(model), "provider": _reported(provider),
-                                      "status": status if status in ("estimated", "actual", "included", "unknown", "error") else "unknown"}
+            try:
+                spend = self._ledger()
+            except Exception as exc:   # noqa: BLE001 - the class only
+                # the call is made and the ledger cannot be read: writing « an empty month + this call » would erase the month. The call is
+                # kept in memory and counted at the next good read; until then every new call is refused (``_ledger_or_refuse``).
+                log.warning("hermes-officecraft llm: the spending cannot be read (%s), this call is counted at the next read", type(exc).__name__)
+                self._owed.append(entry)
+                return
+            self._count(spend, **entry)
             self._store().set(SPEND_KEY, spend)
+            self._owed.clear()   # what was owed is in the ledger just written
+
+    @staticmethod
+    def _count(spend: dict, *, feature: str, now: float, usd: Optional[float], status: str, model: Any, provider: Any, priced: bool) -> None:
+        """Add one call to a ledger read from the store."""
+        spend["calls"] += 1
+        spend["byFeature"][feature]["calls"] += 1
+        if priced:
+            spend["usd"] = round(spend["usd"] + usd, 6)
+            spend["byFeature"][feature]["usd"] = round(spend["byFeature"][feature]["usd"] + usd, 6)
+        else:
+            spend["unpriced"] += 1
+        spend["last"][feature] = {"usd": usd, "at": now, "model": _reported(model), "provider": _reported(provider),
+                                  "status": status if status in ("estimated", "actual", "included", "unknown", "error") else "unknown"}
 
     # -- decor
     def _build_decor(self, body: DecorIn, now: float) -> tuple[dict, dict]:
@@ -1608,8 +1650,8 @@ class Engine:
                 continue
             try:
                 at = datetime.fromisoformat(m.at.replace("Z", "+00:00"))
-                at = at if at.tzinfo else at.replace(tzinfo=timezone.utc)
-            except ValueError:
+                at = (at if at.tzinfo else at.replace(tzinfo=timezone.utc)).astimezone(timezone.utc)
+            except (ValueError, OverflowError):   # OverflowError: a date at the edge of the calendar that its offset pushes out of it (year 1 at +10:00)
                 continue
             if kind is None or at.timestamp() > now + 86400:
                 continue   # a milestone is a past date: a future one is not a fact
@@ -1618,7 +1660,7 @@ class Engine:
                 continue   # already has its poster, or the same kind is already in this round
             kinds.add(kind)
             keys[kind] = key
-            items.append({"kind": kind, "tier": tier, "board": board, "cards": cards, "at": at.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")})
+            items.append({"kind": kind, "tier": tier, "board": board, "cards": cards, "at": at.strftime("%Y-%m-%dT%H:%M:%SZ")})
         if not items:
             raise Refusal("nothing_to_send")
         return {"milestones": items}, {"kinds": [i["kind"] for i in items], "keys": keys}

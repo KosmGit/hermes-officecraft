@@ -231,7 +231,9 @@ export function settingsBody(state, change = {}) {
 
 /** A cap typed in a field -> a number, or null when it is not one (the field keeps its last good value). */
 export function parseCap(text, kind) {
-  const s = String(text ?? '').trim().replace(',', '.')
+  const typed = String(text ?? '').trim()
+  if (/^\d{1,3}(,\d{3})+$/.test(typed)) return null   // « 1,000 » is a thousand for some and one for others: not read as either
+  const s = typed.replace(',', '.')
   if (!/^\d+(\.\d+)?$/.test(s)) return null
   const n = Number(s)
   if (!Number.isFinite(n)) return null
@@ -379,6 +381,7 @@ export function costKind(answer) {
 /** « 0,0003 $ »-style amount with enough decimals for a fraction of a cent (the agent half's estimate is ~0.0003 $ per fiche). */
 export function formatUsd(usd, lang = 'en') {
   if (!Number.isFinite(usd)) return ''
+  if (usd > 0 && usd < 0.0001) return '< 0.0001'.replace('.', new Intl.NumberFormat(lang).format(1.1).charAt(1))   // never « 0.0000 » for a positive amount (as usage.js usdLabel)
   const digits = usd === 0 ? 2 : usd < 0.01 ? 4 : 2
   try {
     return new Intl.NumberFormat(lang, { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(usd)

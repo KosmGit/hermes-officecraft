@@ -129,7 +129,7 @@ export function SettingsFormLlm({ actions = null }) {
 
   const title = <WhereLine where="server" name={t('llm.title')} tip={t('llm.hint')} />
   // an agent half without the routes (older, or not restarted): nothing LLM at all, said once
-  if (query.isError) return <>{title}<p className="oc-sx-warn" data-llm-unavailable>{t('llm.unavailable')}</p></>
+  if (query.isError && !state) return <>{title}<p className="oc-sx-warn" data-llm-unavailable>{t('llm.unavailable')}</p></>
   if (!state) return title
 
   const apply = async change => {

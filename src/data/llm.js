@@ -51,6 +51,7 @@ export function useLlm({ enabled = true, poll = false } = {}) {
 export async function saveLlm(body, queryClient) {
   if (!rest) return { ok: false, reason: 'unreachable' }
   try {
+    await queryClient?.cancelQueries?.({ queryKey: LLM_KEY })   // a read still out would come back after the save with the board from before it
     const res = await rest('/llm/settings', { method: 'POST', body, timeoutMs: 8_000 })
     const state = toLlm(res)
     if (state) queryClient?.setQueryData?.(LLM_KEY, state)

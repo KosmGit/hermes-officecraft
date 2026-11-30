@@ -153,7 +153,7 @@ export function lintShown(kept, draft) {
   const code = codes(draft)
   const live = new Set(workCards(draft).map(c => c.id))
   // the model was sent the draft's own ids as `ref` (`k5`): in its sentence, a whole word that is a card of this draft reads as the code the graph shows
-  const say = text => text.replace(/[A-Za-z0-9_-]+/g, w => (live.has(w) && code[w] ? code[w] : w))
+  const say = text => text.replace(/[A-Za-z0-9]+/g, w => (live.has(w) && code[w] ? code[w] : w))
   const findings = kept.findings.filter(f => live.has(f.ref)).map(f => ({ ...f, text: say(f.text), code: code[f.ref] ?? '' }))
   return { view: { ...kept, findings, set_aside: kept.findings.length - findings.length }, cleared: false }
 }
