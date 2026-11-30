@@ -14276,20 +14276,40 @@ function sees(g, hard, x0, y0, x1, y1, keep = null) {
   return true;
 }
 var SIDE_STEP = 0.42;
-function deskExit(g, p) {
+function deskExit(g, p, hard) {
   const s = g.seats && g.seats.find((q) => Math.abs(q.x - p[0]) < 1e-6 && Math.abs(q.y - p[1]) < 1e-6);
-  return s ? [s.x - SIDE_STEP, s.y] : null;
+  if (!s) return null;
+  const side = [s.x - SIDE_STEP, s.y];
+  const ci = Math.floor(side[0] / CELL);
+  const cj = Math.floor(s.y / CELL);
+  let best = -1;
+  let bd = Infinity;
+  for (let j = cj - 5; j <= cj + 5; j++) {
+    for (let i = ci - 5; i <= ci + 5; i++) {
+      if (i < 0 || j < 0 || i >= g.nx || j >= g.ny) continue;
+      const c = j * g.nx + i;
+      const cy = (j + 0.5) * CELL;
+      if (g.blocked[c] || g.area[c] !== g.main || hard && hard.has(c) || (s.row ? cy < s.y + 1 : cy > s.y - 0.6)) continue;
+      const d = Math.hypot((i + 0.5) * CELL - side[0], cy - s.y);
+      if (d < bd - 1e-9) {
+        bd = d;
+        best = c;
+      }
+    }
+  }
+  return best < 0 ? false : { side, cell: best };
 }
 function routeOf2(g, a, b, dyn = null) {
-  const sa = deskExit(g, a);
-  const sb = deskExit(g, b);
-  const c0 = accessOf(g, (sa || a)[0], (sa || a)[1], dyn?.hard);
-  const c1 = accessOf(g, (sb || b)[0], (sb || b)[1], dyn?.hard);
+  const sa = deskExit(g, a, dyn?.hard);
+  const sb = deskExit(g, b, dyn?.hard);
+  if (sa === false || sb === false) return null;
+  const c0 = sa ? sa.cell : accessOf(g, a[0], a[1], dyn?.hard);
+  const c1 = sb ? sb.cell : accessOf(g, b[0], b[1], dyn?.hard);
   const cells = findPath(g, c0, c1, dyn);
   if (!cells) return null;
   const pts = cells.map((c) => [cellX(g, c), cellY(g, c)]);
-  if (sa) pts.unshift(sa, [sa[0], pts[0][1]]);
-  if (sb) pts.push([sb[0], pts[pts.length - 1][1]], sb);
+  if (sa) pts.unshift(sa.side, [sa.side[0], pts[0][1]]);
+  if (sb) pts.push([sb.side[0], pts[pts.length - 1][1]], sb.side);
   const keep = [pts[0]];
   let i = 0;
   while (i < pts.length - 1) {
