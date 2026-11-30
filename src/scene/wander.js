@@ -23,7 +23,7 @@
      walkers  the bots that walk now (the subset of `bots` with walking = true), in name order
      key      a string that changes when a bot starts or ends a walk or changes place or activity (the page re-places its labels then)
    withMotion(layout, result) -> the layout as it stands now (bots on the places they occupy, walkers set apart): draw.js, labels.js and the page read it. */
-import { SEAT_Z, TD } from './constants.js'
+import { CHAIR_PULL, SEAT_Z, TD } from './constants.js'
 import { floorProps } from './floorprops.js'
 import { loungeFurniture } from './layout.js'
 import { hash } from './util.js'
@@ -78,11 +78,25 @@ const GRIDS = new WeakMap()
 /** Per kind of block: [x, y, w, d] in tiles from its corner, the strip between its screen or low table and its seats. */
 const POCKETS = { console: [0.35, 0.65, 2.7, 0.8], arm: [0.35, 1.0, 2.7, 0.5] }
 
+/**
+ * The box of the chair of a desk when its bot is out of it (draw.js pulls it back from the desk by CHAIR_PULL): [x0, y0, x1, y1] in tiles, the seat and its back.
+ * A chair that is pulled sticks out of the island's box: a bot that walks by keeps clear of it, and the page draws it as a piece of its own.
+ * `pad` widens it on its sides and on the side of the aisle, never towards the wall behind the back row: a bot walks along the wall behind the chairs.
+ */
+export function pulledChairBox(s, pad = 0) {
+  const cy = s.y + (s.row ? CHAIR_PULL : -CHAIR_PULL)
+  return s.row ? [s.x - 0.28 - pad, cy - 0.28, s.x + 0.28 + pad, cy + 0.34 + pad] : [s.x - 0.28 - pad, cy - 0.34, s.x + 0.28 + pad, cy + 0.28]
+}
+
 /** The boxes nobody walks through (tiles): [x0, y0, x1, y1]. Walls, desks and their chairs, the furniture of the room, what stands in front of it. */
 export function obstacles(layout, season = null) {
   const { X, Y, pods, you, lounge } = layout
   const B = [[-9, -9, 0.9, Y + 9], [-9, -9, X + 9, 0.9], [X - 0.6, -9, X + 9, Y + 9], [-9, Y - 0.6, X + 9, Y + 9]]
-  for (const p of pods) B.push([p.x0 - 0.2, p.y0 - 0.8, p.x0 + p.w + 0.2, p.y0 + TD + 0.8])
+  for (const p of pods) {
+    B.push([p.x0 - 0.2, p.y0 - 0.8, p.x0 + p.w + 0.2, p.y0 + TD + 0.8])
+    // the chair of every desk that has an owner: whoever sits there may go for a visit at any time, and the chair then stands out of the island's box
+    for (const s of p.seats) if (s.owner) B.push(pulledChairBox(s, 0.1))
+  }
   for (const f of loungeFurniture(layout)) B.push([f.x - 0.1, f.y - 0.1, f.x + f.w + 0.1, f.y + f.d + 0.1])
   // the strip between a screen (or a low table) and the seats that face it: nobody goes in there, and a bot must not step out of its seat into it
   for (const b of lounge.blocks || []) { const q = POCKETS[b.kind]; if (q) B.push([b.x + q[0], b.y + q[1], b.x + q[0] + q[2], b.y + q[1] + q[3]]) }
@@ -132,7 +146,7 @@ export function gridOf(layout, season = null) {
     }
     if (size > biggest) { biggest = size; main = s }
   }
-  const g = { nx, ny, blocked, area, main, season }
+  const g = { nx, ny, blocked, area, main, season, seats: layout.pods.flatMap(p => p.seats.filter(s => s.owner).map(s => ({ x: s.x, y: s.y, row: s.row }))) }
   GRIDS.set(layout, g)
   return g
 }
@@ -273,16 +287,31 @@ function sees(g, hard, x0, y0, x1, y1, keep = null) {
   return true
 }
 
+/** How far to the side of its seat a bot steps to clear its own pulled chair (the chair is 0.56 wide: half of it, and a foot). */
+const SIDE_STEP = 0.42
+
+/** The point beside the seat of a desk where a walk that starts or ends at `p` goes by (on the left: a box of the recruits stands on the right of a chair); null when `p` is not a desk. */
+function deskExit(g, p) {
+  const s = g.seats && g.seats.find(q => Math.abs(q.x - p[0]) < 1e-6 && Math.abs(q.y - p[1]) < 1e-6)
+  return s ? [s.x - SIDE_STEP, s.y] : null
+}
+
 /**
  * The route of a walk: points in tiles from `a` = [x, y] to `b`, going by free cells. null when there is no way (the caller then does not walk).
  * The first and last hops (the chair, the sofa) are short and straight; everything between is on the grid, the corners cut where the line is free.
  */
 export function routeOf(g, a, b, dyn = null) {
-  const c0 = accessOf(g, a[0], a[1], dyn?.hard)
-  const c1 = accessOf(g, b[0], b[1], dyn?.hard)
+  // a desk: its chair is pulled back while its bot is away, right in front of it: the bot steps out of its seat sideways, beside the chair, and goes on from there
+  const sa = deskExit(g, a)
+  const sb = deskExit(g, b)
+  const c0 = accessOf(g, (sa || a)[0], (sa || a)[1], dyn?.hard)
+  const c1 = accessOf(g, (sb || b)[0], (sb || b)[1], dyn?.hard)
   const cells = findPath(g, c0, c1, dyn)
   if (!cells) return null
   const pts = cells.map(c => [cellX(g, c), cellY(g, c)])
+  // beside the chair, then straight out to the cell it goes by (never across the chair), and the same the other way round at a desk it walks to
+  if (sa) pts.unshift(sa, [sa[0], pts[0][1]])
+  if (sb) pts.push([sb[0], pts[pts.length - 1][1]], sb)
   const keep = [pts[0]]
   let i = 0
   while (i < pts.length - 1) {
