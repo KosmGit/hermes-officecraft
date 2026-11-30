@@ -170,10 +170,14 @@ export function anchors(layout) {
 /** The furniture of the common room's blocks as boxes in tiles (shadows, label placer): [{ kind, x, y, w, d, h }]. None for the first art direction's room. */
 export const loungeFurniture = layout => footprints(layout.lounge.blocks || [])
 
-/** One label spot per board island (below its desks). */
+/**
+ * Two label spots per board island: (sx, sy) the middle of its rug's front edge (floor), (wx, wy) the middle of the top edge of its whiteboard on
+ * the back wall, with the half-width of each along its edge (art pixels, along the x axis: a tile is 16 across).
+ */
 export function boardAnchors(layout) {
   return layout.pods.map(p => {
     const [sx, sy] = project(layout, p.x0 + p.w / 2, p.y0 + TD + 1.2, 0)
-    return { slug: p.b.slug, sx, sy }
+    const [wx, wy] = project(layout, p.wx0 + p.ww / 2, 0, 67)
+    return { slug: p.b.slug, sx, sy, span: (p.w / 2) * TW2, wx, wy, wspan: (p.ww / 2) * TW2 }
   })
 }

@@ -97,8 +97,8 @@ function decorHulls(layout) {
   ;(layout.furniture || []).forEach((ax, i, a) => H.push(i === 0 && a.length > 1 ? boxHull(ax - 0.65, 0.05, 0, 1.3, 0.4, 40) : boxHull(ax - 0.5, 0.05, 0, 1, 0.6, 40)))
   H.push(boxHull(L0 + 0.25, 0.05, 0, 2.3, 0.55, 28), boxHull(L0 + 2.7, 0.1, 0, 0.4, 0.4, 30))
   for (const p of layout.pods) {
-    H.push(boxHull(p.x0, p.y0, 0, p.w, TD, DESK_Z + 16))
-    if (p.wx0 != null) H.push([P(p.wx0 + 0.2, 0, 67), P(p.wx0 + p.ww - 0.2, 0, 67), P(p.wx0 + p.ww - 0.2, 0, 29), P(p.wx0 + 0.2, 0, 29)])
+    H.push(Object.assign(boxHull(p.x0, p.y0, 0, p.w, TD, DESK_Z + 16), { pod: p.b.slug }))
+    if (p.wx0 != null) H.push(Object.assign([P(p.wx0 + 0.2, 0, 67), P(p.wx0 + p.ww - 0.2, 0, 67), P(p.wx0 + p.ww - 0.2, 0, 29), P(p.wx0 + 0.2, 0, 29)], { board: p.b.slug }))
   }
   H.push(boxHull(L0 + 0.35, 1.4, 0, 3.1, 1.05, 22), boxHull(L0 + 1.1, 3.0, 0, 1.6, 0.8, 9))
   if (layout.lounge.blocks) {
@@ -110,6 +110,38 @@ function decorHulls(layout) {
   // the meeting table and the plants of the front of the room
   for (const f of floorProps(layout)) H.push(f.kind === 'table' ? boxHull(f.x - 0.9, f.y - 0.95, 0, 1.8, 1.9, 24) : boxHull(f.x - 0.3, f.y - 0.3, 0, 0.6, 0.6, 32))
   return H
+}
+
+/**
+ * What a label may never cover: the furniture of the room (desks, chairs, boards, the common room's pieces) as rectangles of art pixels,
+ * horizontal strips of the projected solids ({ x0, y0, x1, y1 }, 2 px high). Rectangles, so the placer works on rectangles whatever the art is.
+ */
+export function solidRects(layout) {
+  const { ox, oy } = layout.origin
+  const P = (x, y, z) => projectAt(ox, oy, x, y, z)
+  const hulls = decorHulls(layout)
+  for (const p of layout.pods) {
+    for (const s of p.seats) hulls.push(Object.assign(hull([[s.x - 0.35, s.y - 0.3], [s.x + 0.35, s.y - 0.3], [s.x + 0.35, s.y + 0.3], [s.x - 0.35, s.y + 0.3]].flatMap(([a, b]) => [P(a, b, 0), P(a, b, SEAT_Z + 14)])), { pod: p.b.slug }))
+  }
+  const out = []
+  for (const h of hulls) {
+    const ys = h.map(q => q[1])
+    for (let y = Math.floor(Math.min(...ys)); y < Math.ceil(Math.max(...ys)); y += 2) {
+      const yc = y + 1
+      let x0 = Infinity
+      let x1 = -Infinity
+      for (let i = 0, j = h.length - 1; i < h.length; j = i++) {
+        const [xi, yi] = h[i]
+        const [xj, yj] = h[j]
+        if ((yi > yc) === (yj > yc)) continue
+        const x = xi + ((yc - yi) * (xj - xi)) / (yj - yi)
+        x0 = Math.min(x0, x)
+        x1 = Math.max(x1, x)
+      }
+      if (x1 > x0) out.push({ x0: Math.floor(x0), y0: y, x1: Math.ceil(x1), y1: y + 2, ...(h.board !== undefined ? { board: h.board } : {}), ...(h.pod !== undefined ? { pod: h.pod } : {}) })
+    }
+  }
+  return out
 }
 
 /**
@@ -168,6 +200,103 @@ const gapOf = (r, b) => Math.hypot(Math.max(b.x0 - r.x1, r.x0 - b.x1, 0), Math.m
 /** Margin kept to the stage's edge, CSS px. */
 const M = 4
 
+/** A bucket index over rectangles: `hit(r, gap)` says whether `r` (plus a margin) touches any of them, looking only at the buckets it spans. */
+function indexOf(rects, cell = 32) {
+  const grid = new Map()
+  const at = (i, j) => `${i},${j}`
+  const add = r => {
+    for (let i = Math.floor(r.x0 / cell); i <= Math.floor(r.x1 / cell); i++) {
+      for (let j = Math.floor(r.y0 / cell); j <= Math.floor(r.y1 / cell); j++) {
+        const k = at(i, j)
+        if (!grid.has(k)) grid.set(k, [])
+        grid.get(k).push(r)
+      }
+    }
+  }
+  rects.forEach(add)
+  return {
+    add,
+    hit: (r, g = 0) => {
+      for (let i = Math.floor((r.x0 - g) / cell); i <= Math.floor((r.x1 + g) / cell); i++) {
+        for (let j = Math.floor((r.y0 - g) / cell); j <= Math.floor((r.y1 + g) / cell); j++) {
+          for (const b of grid.get(at(i, j)) || []) if (hits(r, b, g)) return true
+        }
+      }
+      return false
+    }
+  }
+}
+
+/** The widths a label may take, widest first: its natural width, then narrower by steps of 4 down to `min` (the name is ellipsised), by size in turn. */
+function widthsOf(sizes) {
+  const out = []
+  for (const v of sizes) {
+    const w = Math.ceil(v.w)
+    const min = Math.min(w, Math.ceil(v.min ?? v.w))
+    for (let x = w; x >= min; x -= 4) out.push({ w: x, h: v.h, mode: v.mode || 'full', cut: x < w })
+    if (min < w && (w - min) % 4) out.push({ w: min, h: v.h, mode: v.mode || 'full', cut: true })
+  }
+  return out
+}
+
+/** Slope of an island's front edge on screen (art pixels: 8 down for 16 across). */
+const SLOPE = TH2 / TW2
+
+/**
+ * The places an island's label may take, in art pixels (from `boardAnchors`): under the front edge of its rug, else on its board at the top of the
+ * back wall (a label sits on its own board and never on another's).
+ */
+export const islandSpots = b => [
+  { a: [b.sx, b.sy], span: b.span, kind: 'floor' },
+  { a: [b.wx, b.wy], span: b.wspan, drop: [2, 60], kind: 'wall' }
+]
+
+/** The rank of a label's mode when two places compete: a name that reads beats a ring alone. */
+const MODE_RANK = { full: 0, short: 1, dot: 3 }
+
+/**
+ * The label of ONE island, placed on rectangles (stage pixels). `spots` are the places it may take, the best first, each a segment of an edge the label
+ * hangs under: `a` the middle of the segment, `span` how far its middle may slide each way, `drop` [first, last] how far under the segment (the
+ * first is preferred; negative = over it), `kind` 'floor' (the front edge of its rug) or 'wall' (the top edge of its board), which the page styles.
+ * It takes the nearest spot where it covers NOTHING: `solid` is what may never be covered (anything with `hit(rect, gap)`: the furniture, the characters,
+ * the labels already placed), `soft` what it should avoid but may cover if it must (the dots of the agents: they move).
+ * Its sizes come widest first (full, short, dot); a size that does not fit is tried narrower (`min`: the name is ellipsised), then the next size.
+ * On every spot the first size that fits wins; between spots a name that reads (full, short) beats a ring alone, then the order of `spots`.
+ * -> { rect, edge: { x, y } (the point of the edge above the label's middle), kind, mode, w, cut (the name is ellipsised), clear }
+ * Nothing fits anywhere: the smallest size at the middle of the first spot (`clear` false).
+ */
+export function placeIsland({ sizes, spots, a, span, drop, solid, soft = [], inside = () => true, gap = 1 }) {
+  const list = widthsOf(sizes)
+  const tries = (spots || [{ a, span, drop, kind: 'floor' }]).map((sp, order) => {
+    const [first, last] = sp.drop || [3, 56]
+    const edgeAt = x => ({ x, y: sp.a[1] + (x - sp.a[0]) * SLOPE })
+    for (const v of list) {
+      let best = null
+      for (let k = 0; k <= sp.span; k += 4) {
+        for (const cx of k ? [sp.a[0] + k, sp.a[0] - k] : [sp.a[0]]) {
+          const e = edgeAt(cx)
+          for (let i = 0; i <= (last - first) / 2; i++) {   // the nearest free spot of this column to its preferred drop
+            const off = first + i * 2
+            const r = { x0: cx - v.w / 2, y0: e.y + off, x1: cx + v.w / 2, y1: e.y + off + v.h }
+            if (!inside(r) || solid.hit(r, gap)) continue
+            const c = i * 2 + k * 0.3 + soft.filter(q => hits(r, q, 1)).length * 25
+            if (!best || c < best.c) best = { c, r, edge: e }
+            break
+          }
+        }
+      }
+      if (best) return { rect: best.r, edge: best.edge, kind: sp.kind || 'floor', mode: v.mode, w: v.w, cut: v.cut, clear: true, rank: (MODE_RANK[v.mode] ?? 2) + order * 0.5 }
+    }
+    return null
+  }).filter(Boolean)
+  if (tries.length) return tries.reduce((p, q) => (q.rank < p.rank ? q : p))
+  // nothing fits, not even the smallest: it stays at the middle of the first spot, as the smallest size (the filter stays reachable)
+  const sp = (spots || [{ a, span, drop }])[0]
+  const v = list[list.length - 1] || { w: 20, h: 20, mode: 'dot' }
+  const e = { x: sp.a[0], y: sp.a[1] }
+  return { rect: { x0: e.x - v.w / 2, y0: e.y + 7, x1: e.x + v.w / 2, y1: e.y + 7 + v.h }, edge: e, kind: sp.kind || 'floor', mode: v.mode, w: v.w, cut: v.cut, clear: false }
+}
+
 /**
  * agents: [{ name, w, h, state, selected, dot }]  (w, h: the full label measured; `dot`: it is already a dot, nothing to place)
  * islands: [{ key, sizes: [{ w, h, mode }] (the label's sizes, fullest first: full, short, dot), a: [x, y] (art pixels of the point on
@@ -176,7 +305,7 @@ const M = 4
  * -> { agents: Map name -> { rect, folded, lead }, islands: Map key -> { rect, edge: { x, y } }, placed: [rect, kind, key] }
  * Same input, same answer: ties broken by name.
  */
-export function placeLabels({ agents, islands = [], sprites, frac, S, size }) {
+export function placeLabels({ agents, islands = [], sprites, frac, solids = [], S, size }) {
   const sp = new Map(sprites.map(s => [s.name, { x0: s.x0 * S, y0: s.y0 * S, x1: s.x1 * S, y1: s.y1 * S, name: s.name }]))
   const boxes = [...sp.values()]
   const decorFrac = r => frac({ x0: r.x0 / S, y0: r.y0 / S, x1: r.x1 / S, y1: r.y1 / S })
@@ -193,32 +322,22 @@ export function placeLabels({ agents, islands = [], sprites, frac, S, size }) {
     const r = { x0: cx - DOT / 2, y0: s.y0 - DOT - 2, x1: cx + DOT / 2, y1: s.y0 - 2, kind: 'dot', key: a.name }
     dots.set(a.name, r)
   }
-  // 2. island labels, on the front edge of their rug: never on a character or another island; a dot in the way weighs little (it moves aside, step 2b)
-  for (const it of islands) {
-    // the label in its sizes, the fullest first (full, short, dot): the first that finds a clear spot is kept
+  // 2. island labels, under the front edge of their rug: never on the furniture, a character or another label (hard); a dot in the way weighs little (it moves aside, step 2b)
+  // a board on the wall is covered by its own island's label only (it may sit on its own board, never on another's)
+  const scaled = r => ({ x0: r.x0 * S, y0: r.y0 * S, x1: r.x1 * S, y1: r.y1 * S, board: r.board })
+  const solid = indexOf([...solids.filter(r => r.board === undefined).map(scaled), ...boxes])
+  const wallBoards = solids.filter(r => r.board !== undefined).map(scaled)
+  const islandsSeen = indexOf([])
+  // the common room's label first: the front of the room is its only spot, the islands have two
+  for (const it of [...islands].sort((p, q) => (q.key === 'hall') - (p.key === 'hall'))) {
     const sizes = it.sizes || [{ w: it.w, h: it.h, mode: 'full' }]
-    let best = null
-    for (const [vi, v] of sizes.entries()) {
-      let mine = null
-      // along the edge first; two neighbours too wide for their edges hang one under the other (the stem of the lower one is longer)
-      for (const row of [0, 1, 2]) {
-        for (const k of [0, 0.25, -0.25, 0.5, -0.5, 0.75, -0.75, 1, -1, 1.5, -1.5]) {
-          if (Math.abs(k) * TW2 > it.span + 0.01) continue
-          const ax = (it.a[0] + k * TW2) * S
-          const ay = (it.a[1] + k * TH2) * S
-          const top = ay + 7 + row * (v.h + 4)
-          const r = { x0: ax - v.w / 2, y0: top, x1: ax + v.w / 2, y1: top + v.h }
-          const clear = inside(r) && !boxes.some(b => hits(r, b, 1)) && !placed.some(p => hits(r, p, 4))
-          const onDots = [...dots.values()].filter(d => hits(r, d, 1)).length
-          const c = (clear ? 0 : 1000) + onDots * 30 + decorFrac(r) * 40 + Math.abs(k) * 12 + row * 25
-          if (!mine || c < mine.c) mine = { c, r, edge: { x: ax, y: ay }, mode: v.mode || 'full' }
-        }
-      }
-      if (!best || mine.c < 1000 || vi === sizes.length - 1) best = best && best.c < 1000 ? best : mine
-      if (best.c < 1000) break
-    }
-    placed.push({ ...best.r, kind: 'island', key: it.key })
-    out.islands.set(it.key, { rect: best.r, edge: best.edge, mode: best.mode })
+    const others = indexOf(wallBoards.filter(r => r.board !== it.key))
+    const hard = { hit: (r, g) => solid.hit(r, g) || others.hit(r, g) || islandsSeen.hit(r, 4) }
+    const spots = (it.spots || [{ a: it.a, span: it.span, drop: it.drop }]).map(sp => ({ ...sp, a: [sp.a[0] * S, sp.a[1] * S], span: sp.span * S }))
+    const got = placeIsland({ sizes, spots, solid: hard, soft: [...dots.values()], inside, gap: 1 })
+    placed.push({ ...got.rect, kind: 'island', key: it.key })
+    islandsSeen.add(got.rect)
+    out.islands.set(it.key, { rect: got.rect, edge: got.edge, kind: got.kind, mode: got.mode, w: got.w, cut: got.cut, clear: got.clear })
   }
   // 2b. the dots: above their head; one that an island label covers steps aside (sideways, then up), the nearest free spot first
   for (const [name, d] of dots) {

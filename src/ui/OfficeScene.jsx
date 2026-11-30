@@ -8,7 +8,7 @@ import { badgeTip, clockText } from '../core/tips.js'
 import { outfitSource } from '../core/llm.js'
 import { posterTip } from '../core/wallart.js'
 import { createTicker, shouldAnimate } from '../core/ticker.js'
-import { anchors, backingOf, bleedOf, boardAnchors, buildBackdrop, buildBase, decorMap, dimOf, drawScene, hotspots, labelOf, layoutScene, liftOf, needsAnimation, placeLabels, project, roleOf, roomStep, spriteBoxes, toSceneModel, upscale, withMotion } from '../scene/index.js'
+import { anchors, backingOf, bleedOf, boardAnchors, buildBackdrop, buildBase, decorMap, dimOf, drawScene, hotspots, islandSpots, labelOf, layoutScene, liftOf, needsAnimation, placeLabels, project, roleOf, roomStep, solidRects, spriteBoxes, toSceneModel, upscale, withMotion } from '../scene/index.js'
 import { TW2 } from '../scene/constants.js'
 import { pileTip } from '../scene/pile.js'
 import { Ring } from './icons.jsx'
@@ -28,6 +28,7 @@ import { useT } from './useT.js'
 // the page hangs its own state dot and label above every head, so the canvas draws no state crystal there (the postcard, which has no HUD, keeps it)
 const HUD_SPRITES = Object.freeze({ art: true, marker: false })
 const ACCENT = { at: -Infinity, rgb: null, el: null, g: null }
+const NAME_MIN = 24   // an island's name is ellipsised down to this width (about three letters), no further: then the label drops its ring, then folds into its dot
 const TIP_LEAVE_MS = 350   // the pointer may cross the gap between a spot and its tooltip to reach it
 /** The page left: nothing of its DOM stays referenced from here (the element would keep a detached scene alive). */
 const forgetAccent = () => { ACCENT.el = null; ACCENT.rgb = null; ACCENT.at = -Infinity }
@@ -373,7 +374,7 @@ export function OfficeScene({ office, profiles, nowMs, night, selected, onSelect
   // every label is PLACED (src/scene/labels.js, pure, tested): the page only measures the labels (the font and the language
   // decide their width), gives the sprites and the decor map of the scene, and applies the answer. Never on a character, a « ! » bubble or
   // another label; as little decor as possible; a leader line when moved; no free spot -> the label folds into its dot (the selected one never).
-  const geomRef = useRef({ key: '', skey: '', sprites: null, frac: null })
+  const geomRef = useRef({ key: '', skey: '', sprites: null, frac: null, solids: null })
   const leadsRef = useRef(null)
   useLayoutEffect(() => {
     const hud = hudRef.current
@@ -382,9 +383,9 @@ export function OfficeScene({ office, profiles, nowMs, night, selected, onSelect
     // the sprites are boxed where the bots stand now (the room's key), the decor is the layout's: the key of the room is in the key of the boxes only
     const gkey = `${baseKey(layout, model)}|${baseRef.current.base ? 1 : 0}`
     const skey = `${gkey}|${roomKey}`
-    if (geomRef.current.key !== gkey) geomRef.current = { key: gkey, skey: '', sprites: null, frac: decorMap(layout, baseRef.current.base?.d || null) }
+    if (geomRef.current.key !== gkey) geomRef.current = { key: gkey, skey: '', sprites: null, frac: decorMap(layout, baseRef.current.base?.d || null), solids: solidRects(layout) }
     if (geomRef.current.skey !== skey) { geomRef.current.skey = skey; geomRef.current.sprites = spriteBoxes(roomNow, HUD_SPRITES) }
-    const { sprites, frac } = geomRef.current
+    const { sprites, frac, solids } = geomRef.current
     const stations = [...hud.querySelectorAll('[data-agent]')]
     const zones = [...hud.querySelectorAll('[data-zone]')]
     const chipOf = s => s.querySelector('[data-chip]')
@@ -405,11 +406,21 @@ export function OfficeScene({ office, profiles, nowMs, night, selected, onSelect
     const islands = zones.map(z => {
       const hall = z.hasAttribute('data-hall')
       const b = hall ? null : bas.get(z.dataset.board)
-      const pod = hall ? null : layout.pods.find(p => p.b.slug === z.dataset.board)
-      const sizes = modes(z).map(mode => { z.dataset.isl = mode; return { w: z.offsetWidth, h: z.offsetHeight, mode } })
-      return { key: hall ? 'hall' : z.dataset.board, sizes, a: hall ? [hx0, hy0] : [b?.sx ?? 0, b?.sy ?? 0], span: (hall ? hallLabel.span : (pod?.w ?? 2) / 2) * TW2 }
+      // the label in each of its sizes, at its natural width; a size with a name also says how narrow it may get (the name is ellipsised, never the rest)
+      z.style.width = ''
+      const nm = z.querySelector('b')
+      const sizes = modes(z).map(mode => {
+        z.dataset.isl = mode
+        const w = z.offsetWidth
+        const text = mode === 'dot' || !nm ? 0 : nm.scrollWidth
+        return { w, h: z.offsetHeight, mode, min: text > NAME_MIN ? w - text + NAME_MIN : w }
+      })
+      // the front edge of its rug, else (the floor there is taken) the head of its board on the back wall
+      return hall
+        ? { key: 'hall', sizes, spots: [{ a: [hx0, hy0], span: hallLabel.span * TW2, kind: 'floor' }] }
+        : { key: z.dataset.board, sizes, spots: islandSpots(b) }
     })
-    const res = placeLabels({ agents, islands, sprites, frac, S, size: { w: layout.W * S, h: layout.H * S } })
+    const res = placeLabels({ agents, islands, sprites, frac, solids, S, size: { w: layout.W * S, h: layout.H * S } })
     // apply: islands, then agent labels (a label is positioned from its station's own corner)
     zones.forEach(z => {
       const key = z.hasAttribute('data-hall') ? 'hall' : z.dataset.board
@@ -418,7 +429,9 @@ export function OfficeScene({ office, profiles, nowMs, night, selected, onSelect
       z.dataset.isl = r.mode
       z.style.left = `${Math.round(r.rect.x0)}px`
       z.style.top = `${Math.round(r.rect.y0)}px`
-      z.style.setProperty('--stem', `${Math.max(7, Math.round(r.rect.y0 - r.edge.y))}px`)
+      z.dataset.on = r.kind
+      z.style.width = r.cut ? `${Math.round(r.rect.x1 - r.rect.x0)}px` : ''
+      z.style.setProperty('--stem', `${Math.max(0, Math.round(r.rect.y0 - r.edge.y))}px`)
     })
     const leads = []
     for (const s of stations) {

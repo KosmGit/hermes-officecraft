@@ -9,6 +9,8 @@ import { buildRoster } from '../../src/core/roster.js'
 import * as scene from '../../src/scene/index.js'
 import * as labels from '../../src/scene/labels.js'
 import { DESK_Z, SEAT_Z, TD, projectAt } from '../../src/scene/constants.js'
+import { SCENE_CSS } from '../../src/ui/sceneStyles.js'
+import { readFileSync } from 'node:fs'
 
 const { DECOR_OFF, boardAnchors, decorMap, fitScale, layoutScene, placeLabels, spriteBoxes, toSceneModel } = scene
 const NOW = 1_800_000_000_000
@@ -77,8 +79,8 @@ function furniture(layout, S) {
 const sizesOf = slug => {
   const text = Math.ceil(slug.length * 6.6)
   return [
-    { w: 9 + 8 + 7 + text + 7 + 14 + 9, h: 24, mode: 'full' },
-    { w: 9 + 8 + 7 + text + 9, h: 24, mode: 'short' },
+    { w: 9 + 8 + 7 + text + 7 + 14 + 9, min: 9 + 8 + 7 + 24 + 7 + 14 + 9, h: 24, mode: 'full' },
+    { w: 9 + 8 + 7 + text + 9, min: 9 + 8 + 7 + 24 + 9, h: 24, mode: 'short' },
     { w: 24, h: 24, mode: 'dot' }
   ]
 }
@@ -94,7 +96,7 @@ function placeIslands({ bots, slugs, stageW, stageH }) {
   const sprites = spriteBoxes(layout)
   const frac = decorMap(layout, null)
   const bas = boardAnchors(layout)
-  const islands = layout.pods.map((p, i) => ({ key: p.b.slug, sizes: sizesOf(p.b.slug), a: [bas[i].sx, bas[i].sy], span: (p.w / 2) * 16 }))
+  const islands = layout.pods.map((p, i) => ({ key: p.b.slug, sizes: sizesOf(p.b.slug), spots: labels.islandSpots?.(bas[i]) ?? [{ a: [bas[i].sx, bas[i].sy], span: (p.w / 2) * 16 }] }))
   const solids = typeof labels.solidRects === 'function' ? labels.solidRects(layout) : undefined   // the placer is given the furniture once it knows how to read it
   const res = placeLabels({ agents: [], islands, sprites, frac, solids, S, size: { w: layout.W * S, h: layout.H * S } })
   return { layout, S, res, sprites }
@@ -105,7 +107,7 @@ function coverings(r) {
   const bad = []
   const things = furniture(r.layout, r.S)
   for (const [key, got] of r.res.islands) {
-    for (const f of things) if (rectOnPoly(got.rect, f.poly)) bad.push(`${key} -> ${f.what}`)
+    for (const f of things) if (f.what !== `board of ${key}` && rectOnPoly(got.rect, f.poly)) bad.push(`${key} -> ${f.what}`)   // its own board may carry its label
     for (const s of r.sprites) if (got.rect.x0 < s.x1 * r.S && got.rect.x1 > s.x0 * r.S && got.rect.y0 < s.y1 * r.S && got.rect.y1 > s.y0 * r.S) bad.push(`${key} -> ${s.name}`)
     for (const [k2, g2] of r.res.islands) if (k2 < key && got.rect.x0 < g2.rect.x1 && got.rect.x1 > g2.rect.x0 && got.rect.y0 < g2.rect.y1 && got.rect.y1 > g2.rect.y0) bad.push(`${key} -> label ${k2}`)
   }
@@ -115,8 +117,7 @@ function coverings(r) {
 const CASES = []
 for (const projects of [2, 4, 6, 8]) for (const bots of [0, 13, 30]) for (const stageW of [1000, 1900]) for (const long of [false, true]) CASES.push({ projects, bots, stageW, long })
 
-// todo until the placer reads the furniture: on today's placement the label of a back row hangs on the desks of the row in front of it
-test('an island label covers no desk, chair, board, character or other label of the room', { todo: !labels.solidRects }, () => {
+test('an island label covers no desk, chair, board, character or other label of the room', () => {
   let measured = 0
   const bad = []
   for (const c of CASES) {
@@ -127,4 +128,102 @@ test('an island label covers no desk, chair, board, character or other label of 
   }
   assert.ok(measured > 40, `${measured} rooms measured`)
   assert.deepEqual(bad.slice(0, 8), [], `${bad.length} island labels on something`)
+})
+
+/* ---------- the placer on rectangles ---------- */
+const { placeIsland, islandSpots } = labels
+const rectIndex = rects => ({ hit: (r, g = 0) => rects.some(b => r.x0 < b.x1 + g && r.x1 > b.x0 - g && r.y0 < b.y1 + g && r.y1 > b.y0 - g) })
+const FULL = [{ w: 120, min: 70, h: 24, mode: 'full' }, { w: 96, min: 56, h: 24, mode: 'short' }, { w: 24, h: 24, mode: 'dot' }]
+const floorAt = (x, y, span = 40) => ({ a: [x, y], span, kind: 'floor' })
+
+test('placeIsland: nothing in the way, the label hangs just under the middle of its edge, in its fullest size', () => {
+  const got = placeIsland({ sizes: FULL, spots: [floorAt(300, 200)], solid: rectIndex([]) })
+  assert.equal(got.mode, 'full')
+  assert.equal(got.clear, true)
+  assert.equal(got.kind, 'floor')
+  assert.equal(got.w, 120)
+  assert.equal(got.cut, false)
+  assert.equal(got.rect.y0 - got.edge.y, 3, 'the stem is the shortest it can be')
+  assert.equal((got.rect.x0 + got.rect.x1) / 2, 300)
+})
+
+test('placeIsland: a label never covers a solid, whatever the size it ends up in', () => {
+  // a wall of rectangles right under the edge, with one gap far to the right
+  const solids = []
+  for (let y = 203; y < 420; y += 10) for (let x = 200; x < 420; x += 10) if (x < 340) solids.push({ x0: x, y0: y, x1: x + 10, y1: y + 10 })
+  const got = placeIsland({ sizes: FULL, spots: [floorAt(300, 200, 100)], solid: rectIndex(solids) })
+  assert.ok(got.clear)
+  assert.equal(rectIndex(solids).hit(got.rect, 0), false, 'covers nothing')
+})
+
+test('placeIsland: a name too long for the room it has is ellipsised on purpose (cut), never below its minimum, never over the neighbour', () => {
+  // 90 px of room between two solids
+  const solids = [{ x0: 200, y0: 150, x1: 250, y1: 400 }, { x0: 340, y0: 150, x1: 400, y1: 400 }]
+  const got = placeIsland({ sizes: FULL, spots: [floorAt(295, 200, 0)], solid: rectIndex(solids) })
+  assert.ok(got.clear)
+  assert.equal(got.cut, true)
+  assert.ok(got.w < 120 && got.w >= 56, `${got.w} px`)
+  assert.equal(rectIndex(solids).hit(got.rect, 0), false)
+})
+
+test('placeIsland: a floor with no room takes the head of its board on the wall; the floor wins when it has room', () => {
+  const sizes = [{ w: 90, min: 60, h: 24, mode: 'full' }, { w: 24, h: 24, mode: 'dot' }]
+  const wall = { a: [300, 60], span: 30, drop: [2, 40], kind: 'wall' }
+  const jammed = rectIndex([{ x0: 0, y0: 190, x1: 600, y1: 400 }])   // the floor: nothing free
+  const a = placeIsland({ sizes, spots: [floorAt(300, 200), wall], solid: jammed })
+  assert.equal(a.kind, 'wall')
+  assert.equal(a.mode, 'full')
+  const b = placeIsland({ sizes, spots: [floorAt(300, 200), wall], solid: rectIndex([]) })
+  assert.equal(b.kind, 'floor')
+  // a ring alone on the floor loses to a name on the wall
+  const tight = rectIndex([{ x0: 0, y0: 190, x1: 285, y1: 400 }, { x0: 316, y0: 190, x1: 600, y1: 400 }])
+  assert.equal(placeIsland({ sizes, spots: [floorAt(300, 200, 0), wall], solid: tight }).kind, 'wall')
+})
+
+test('placeIsland: nowhere to go, it stays at the middle of its edge as the smallest size (the filter stays reachable) and says so', () => {
+  const got = placeIsland({ sizes: FULL, spots: [floorAt(300, 200)], solid: rectIndex([{ x0: 0, y0: 0, x1: 900, y1: 900 }]) })
+  assert.equal(got.clear, false)
+  assert.equal(got.mode, 'dot')
+})
+
+test('placeIsland: the dots of the agents weigh little: a spot without one is preferred, one with it is taken when nothing else is free', () => {
+  const dot = { x0: 280, y0: 203, x1: 320, y1: 230 }
+  const free = placeIsland({ sizes: [FULL[2]], spots: [floorAt(300, 200, 40)], solid: rectIndex([]), soft: [dot] })
+  assert.equal(free.rect.x0 < dot.x1 && free.rect.x1 > dot.x0 && free.rect.y0 < dot.y1 && free.rect.y1 > dot.y0, false, 'it moved off the dot')
+})
+
+test('placeIsland: same input, same answer', () => {
+  const solids = rectIndex([{ x0: 250, y0: 203, x1: 330, y1: 260 }])
+  assert.deepEqual(placeIsland({ sizes: FULL, spots: [floorAt(300, 200)], solid: solids }), placeIsland({ sizes: FULL, spots: [floorAt(300, 200)], solid: solids }))
+})
+
+test('solidRects: the desk and the chairs of every island are solid, and a board carries the name of its island', () => {
+  const off = office(13, SLUGS.slice(0, 4))
+  const layout = layoutScene(toSceneModel(off, { nowMs: NOW, night: false, decor: DECOR_OFF }))
+  const solids = labels.solidRects(layout)
+  const { ox, oy } = layout.origin
+  for (const p of layout.pods) {
+    const [x, y] = projectAt(ox, oy, p.x0 + p.w / 2, p.y0 + TD / 2, 10)   // the middle of its desk
+    assert.ok(solids.some(r => r.x0 <= x && r.x1 >= x && r.y0 <= y && r.y1 > y), `desk of ${p.b.slug}`)
+    assert.ok(solids.some(r => r.board === p.b.slug), `board of ${p.b.slug}`)
+    for (const s of p.seats) { const [cx, cy] = projectAt(ox, oy, s.x, s.y, 8); assert.ok(solids.some(r => r.x0 <= cx && r.x1 >= cx && r.y0 <= cy && r.y1 > cy), 'a chair') }
+  }
+  assert.ok(solids.every(r => r.x1 > r.x0 && r.y1 > r.y0))
+})
+
+test('islandSpots: the floor first, then the head of the board; a board has the same slope as the edge', () => {
+  const [floor, wall] = islandSpots({ sx: 10, sy: 20, span: 30, wx: 40, wy: 5, wspan: 25 })
+  assert.deepEqual([floor.kind, wall.kind], ['floor', 'wall'])
+  assert.deepEqual(floor.a, [10, 20])
+  assert.deepEqual(wall.a, [40, 5])
+  assert.ok(wall.drop[0] >= 0, 'on the board, not above it')
+})
+
+test('a name too long is ellipsised by the stylesheet (the whole name stays in the title and the accessible name), the ring and the dot never are', () => {
+  assert.match(SCENE_CSS, /\.oc-zone b\{[^}]*min-width:0[^}]*overflow:hidden[^}]*text-overflow:ellipsis/)
+  const scene = readFileSync(new URL('../../src/ui/OfficeScene.jsx', import.meta.url), 'utf8')
+  const island = scene.match(/function Island\([\s\S]*?\n}\n/)[0]
+  assert.match(island, /title=\{t\('ux\.isl\.filter', board\.slug\)\}/, 'the whole name in the tooltip')
+  assert.match(island, /aria-label=\{`\$\{t\('ux\.dock\.chip', board\.slug, progress\)\}/, 'and in the accessible name')
+  assert.doesNotMatch(SCENE_CSS, /\.oc-ring\{[^}]*overflow:hidden/)
 })

@@ -80,7 +80,7 @@ export const SCENE_CSS = `
 .oc-station[aria-pressed="true"]{box-shadow:0 0 0 2px var(--sel);background:color-mix(in oklab, var(--sel) 12%, transparent)}
 .oc-zone{position:absolute;left:0;top:0;display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 8px;border-radius:8px;font:inherit;font-size:11px;line-height:1;white-space:nowrap;
   background:${CARD};border:1px solid ${EDGE};color:var(--foreground);box-shadow:${SHADOW};pointer-events:auto}
-.oc-zone b{font-weight:600}
+.oc-zone b{font-weight:600;flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .oc-mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-variant-numeric:tabular-nums}
 .oc-warn{color:${ink(ORANGE)};font-weight:600}
 /* an island's label: on the front edge of its rug, in the project's colour, a short stem to the edge, a button that filters on the project */
@@ -89,6 +89,7 @@ export const SCENE_CSS = `
 .oc-isl:focus-visible{outline:2px solid var(--ui-accent);outline-offset:2px}
 .oc-isl[aria-pressed="true"]{background:color-mix(in oklab, var(--pc) 16%, ${SURFACE});border-color:var(--pc)}
 .oc-isl::before{content:"";position:absolute;left:50%;bottom:100%;width:2px;height:calc(var(--stem, 7px) - 1px);margin-left:-1px;background:var(--pc);opacity:.7}
+.oc-isl[data-on="wall"]::before{display:none}
 .oc-pdot{width:8px;height:8px;flex:0 0 auto;border-radius:2px;background:var(--pc)}
 .oc-isl .oc-ring{flex:0 0 auto;width:14px;height:14px}
 .oc-isl[data-isl="short"] .oc-ring{display:none}

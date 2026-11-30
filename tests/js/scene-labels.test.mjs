@@ -147,7 +147,7 @@ test('a label that would cover something folds into its dot; a moved label carri
   for (const [name, a] of r.res.agents) if (!a.folded && a.lead) assert.ok(Number.isFinite(a.lead.x1 + a.lead.y1 + a.lead.x2 + a.lead.y2), name)
 })
 
-test('the island label sits on the front edge of its rug and only slides along that edge', () => {
+test('the island label hangs under the front edge of its rug, its middle sliding only along that edge, and never nearer than its stem', () => {
   const office = SETUPS['boards-3x5']()
   const r = place(office, { stageW: 1000, stageH: 560 })
   assert.ok(!r.listed)
@@ -158,9 +158,8 @@ test('the island label sits on the front edge of its rug and only slides along t
     const k = (got.edge.x / r.S - a.sx) / TW2
     assert.ok(Math.abs(k) * TW2 <= (p.w / 2) * TW2 + 0.01, `${p.b.slug} stays on its own edge`)
     assert.ok(Math.abs(got.edge.y / r.S - (a.sy + k * TH2)) < 0.01, `${p.b.slug} follows the edge (slope 1/2)`)
-    const h = got.rect.y1 - got.rect.y0
-    const rowsDown = (got.rect.y0 - (got.edge.y + 7)) / (h + 4)
-    assert.ok(Math.abs(rowsDown - Math.round(rowsDown)) < 0.001 && rowsDown >= 0 && rowsDown <= 2, 'the label hangs 7 px under its edge (one row lower when a neighbour is in the way)')
+    assert.ok(got.rect.y0 - got.edge.y >= 3, 'a stem of at least 3 px under the edge')
+    assert.equal(got.kind, 'floor')
   })
 })
 
