@@ -201,7 +201,7 @@ export function OfficeScene({ office, profiles, nowMs, night, selected, onSelect
   const hudRef = useRef(null)
   // one step of the common room (src/scene/room.js) into `r`: its memory (it outlives the layout, which is rebuilt every minute), the layout it makes, the key of where everybody stands, the names of the walkers
   const roomStepInto = useCallback((cur, r) => {
-    const out = roomStep(r.state, { agents: cur.model.agents, layout: cur.layout, nowMs: Date.now(), night: Boolean(cur.model.night) })
+    const out = roomStep(r.state, { agents: cur.model.agents, layout: cur.layout, nowMs: Date.now(), night: Boolean(cur.model.night), season: cur.model.decor?.season || null })
     r.state = out.state
     r.eff = out.eff
     r.res = out.res

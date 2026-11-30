@@ -3,7 +3,7 @@
 
    roomStep(state, input) -> { state, res, eff, key, names }
      state   what the last call returned (`.state`), or null: nothing is known yet (the first image, a page that was hidden, motion that was off)
-     input   { agents, layout, nowMs, night }   agents: the scene's agents; layout: layoutScene(model)
+     input   { agents, layout, nowMs, night, season }   agents: the scene's agents; layout: layoutScene(model); season: the decor's season (its piece stands in the room, nobody walks through it)
      res     the planner's answer (wander.js wanderStep)      eff   the layout as the room stands now (wander.js withMotion)
      key     changes when somebody starts or ends a walk, changes place or changes activity    names   the walkers, 'a|b', sorted
 
@@ -44,17 +44,17 @@ export const RESYNC_MS = 30_000
  * The room as it stands at `nowMs`, worked out from the start of its time block: every bot is on its own place at the start of a block (a bot goes
  * for a visit and is back before the block is over), so this is the room that every page shows at that instant, whenever it was opened.
  */
-export function syncedPrev(agents, layout, nowMs, night = false) {
+export function syncedPrev(agents, layout, nowMs, night = false, season = null) {
   const origin = Math.floor(nowMs / BLOCK_MS) * BLOCK_MS
-  return wanderStep(agents, layout, origin, null, { night: Boolean(night), canonical: true }).prev
+  return wanderStep(agents, layout, origin, null, { night: Boolean(night), canonical: true, season }).prev
 }
 
-export function roomStep(state, { agents, layout, nowMs, night = false }) {
-  const sig = geometrySig(layout)
+export function roomStep(state, { agents, layout, nowMs, night = false, season = null }) {
+  const sig = geometrySig(layout, season)
   let prev = state?.prev || null
   if (prev && (nowMs - prev.tick > RESYNC_MS || prev.tick > nowMs)) prev = null
   if (prev && state.sig !== sig) prev = carryOver(prev, layout)
-  if (!prev) prev = syncedPrev(agents, layout, nowMs, night)
-  const res = wanderStep(agents, layout, nowMs, prev, { night: Boolean(night) })
+  if (!prev) prev = syncedPrev(agents, layout, nowMs, night, season)
+  const res = wanderStep(agents, layout, nowMs, prev, { night: Boolean(night), season })
   return { state: { prev: res.prev, sig }, res, eff: withMotion(layout, res), key: res.key, names: res.walkers.map(w => w.name).sort().join('|') }
 }

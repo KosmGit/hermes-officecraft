@@ -438,3 +438,26 @@ test('a page back after an hour hidden works the room out from its time block, n
   const fresh = roomStep(null, { agents: scene.model.agents, layout: scene.layout, nowMs: NOW + 20_000 + 3_600_000 })
   assert.equal(back.key, fresh.key, 'and it shows the room a page opened now shows')
 })
+
+test('the season\'s piece (the tree, the pumpkin) is a box nobody walks through, once the page hands the season over', () => {
+  const run = season => {
+    const scene = sceneOf(botsOf(13, i => MIX[i % MIX.length]), NOW)
+    const x0 = scene.layout.lounge.x0
+    let room = null
+    let inside = 0
+    let walked = 0
+    for (let ms = 0; ms <= 900_000; ms += 83) {
+      const out = roomStep(room, { agents: scene.model.agents, layout: scene.layout, nowMs: NOW + ms, night: false, season })
+      room = out.state
+      walked += out.res.walkers.length
+      for (const w of out.res.walkers) if (w.x > x0 + 3.45 && w.x < x0 + 4.35 && w.y > 0.85 && w.y < 1.75) inside++
+    }
+    return { inside, walked }
+  }
+  const without = run(null)
+  const withTree = run('xmas')
+  assert.ok(withTree.walked > 0 && without.walked > 0, 'somebody walks')
+  assert.equal(withTree.inside, 0, 'nobody walks through the piece')
+  assert.ok(without.inside > 0, 'and it was in the way: without the season somebody did')
+  assert.match(readFileSync(new URL('../../src/ui/OfficeScene.jsx', import.meta.url), 'utf8'), /season: cur\.model\.decor\?\.season \|\| null/)
+})
