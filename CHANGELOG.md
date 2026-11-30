@@ -31,8 +31,9 @@ and the project uses [Semantic Versioning](https://semver.org/).
 ### Fixed
 
 - Scene: an agent that walks through the common room is drawn in front of the furniture it passes in front of and behind the furniture it
-  passes behind, wherever it goes (it used to vanish under a screen, a shelf or the sofa it walked in front of), and no longer
-  walks through the tree or the pumpkin of the season.
+  passes behind, wherever it goes (it used to vanish under a screen, a shelf, the sofa, the mascot or the tree it walked in front
+  of), and no longer walks through the tree or the pumpkin of the season. The tree stands behind your desk again (it hid the desk's
+  papers and its flag).
 
 ### Fixed
 

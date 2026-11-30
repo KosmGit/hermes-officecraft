@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 
-import { drawScene } from '../../src/scene/index.js'
+import { DECOR_OFF, buildBase, drawScene, layoutScene, toSceneModel } from '../../src/scene/index.js'
 import { obstacles } from '../../src/scene/wander.js'
 import { MARK, benchScene, relation, renderWith, sceneOf, spritePixels } from './helpers/walker-depth.mjs'
 
@@ -72,8 +72,44 @@ test('the order of drawing: each piece of the room is drawn after the walkers be
   assert.match(d, /const flush = \(box = null\)/)
   // every piece that stands in the room has its own flush: the places and props of the blocks, the sofa corner, the table, the plant, the desk, the mascot, the front props
   for (const re of [/flush\(\[sp\.x - 0\.35/, /flush\(\[b\.x \+ f\.x/, /flush\(\[L0 \+ 0\.35, 1\.4/, /flush\(\[L0 \+ 1\.1, 3\.0/, /flush\(\[layout\.you\.x/, /flush\(\[0\.25, Y - 0\.9/, /flush\(\[L0 \+ 2\.65, 3\.2/, /flush\(f\.kind === 'table'/]) assert.match(d, re)
-  // the desk at the door is behind the first row of blocks (its y is smaller): it is drawn before them
-  assert.match(d, /yours\(\); drawBlocks\(\)/)
+  // the door side (season's piece, mascot) is behind the desk at the door, and both are behind the first row of blocks (their y is smaller)
+  assert.match(d, /doorSide\(\); yours\(\); drawBlocks\(\)/)
+})
+
+/** The room as the game layer shows it (not sober: the mascot, the season's piece; the only decor in which bots walk). */
+function gameScene(season, mascotMood) {
+  const boards = ['alpha', 'beta', 'gamma'].map(slug => ({ slug, counts: { todo: 1, done: 2 }, total: 3, blocked: [] }))
+  const agents = Array.from({ length: 15 }, (_, i) => ({ name: `bot${String(i).padStart(2, '0')}`, state: i === 14 ? 'working' : MIXS[i % MIXS.length], home: boards[i % 3].slug, description: '', lastActivityMs: 1, officeMeta: {} }))
+  const model = toSceneModel({ agents, boards, ops: null }, { nowMs: 1_800_000_000_000, night: false, decor: { ...DECOR_OFF, sober: false, season, mascotMood } })
+  model.markers = false
+  const layout = layoutScene(model)
+  return { model, layout, base: buildBase(layout, model) }
+}
+
+test('a walker in front of the mascot or the season\'s tree is drawn over it, a walker behind the mascot is hidden by it', () => {
+  const check = (season, mood, dx, dy, front) => {
+    const s = gameScene(season, mood)
+    const bare = gameScene(null, null)   // the same room without the piece: what the piece paints is the difference
+    const L0 = s.layout.lounge.x0
+    const with0 = drawScene(s.layout, s.base, s.model, 0).d
+    const without0 = drawScene(bare.layout, bare.base, bare.model, 0).d
+    const a = s.model.agents.find(x => x.name === 'bot14')
+    const w = { name: a.name, x: L0 + dx, y: dy, facing: 'front', step: 0 }
+    const frame = renderWith(s.layout, s.base, s.model, [w], 0, null, w).d
+    let shared = 0
+    let shown = 0
+    for (const i of spritePixels(s.layout, s.base, s.model, a, w).keys()) {
+      if (with0[i * 4] === without0[i * 4] && with0[i * 4 + 1] === without0[i * 4 + 1] && with0[i * 4 + 2] === without0[i * 4 + 2]) continue
+      shared++
+      if (frame[i * 4] === MARK[0] && frame[i * 4 + 1] === MARK[1] && frame[i * 4 + 2] === MARK[2]) shown++
+    }
+    assert.ok(shared > 0, `the walker at (${dx}, ${dy}) and the piece share pixels on the screen`)
+    assert.equal(shown, front ? shared : 0, `${season || mood} at (L0 + ${dx}, ${dy}): ${shown} of ${shared} shared pixels show the walker`)
+  }
+  check(null, 'play', 3.56, 4.25, true)   // in front of the mascot (its foot at larger y), in the aisle before the first row of blocks
+  check(null, 'play', 3.5, 3.9, true)   // on its right (larger x)
+  check(null, 'play', 3.05, 3.05, false)   // behind it
+  check('xmas', null, 4.4, 2.1, true)   // in front of the tree, in the aisle between the sofa and your desk
 })
 
 test('the hook that cuts the room only reads: the same bytes with and without it', () => {

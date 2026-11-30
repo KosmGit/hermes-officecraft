@@ -16011,11 +16011,6 @@ function drawScene(layout2, base, model, frame = 0, opts = null) {
   const doorSide = () => {
     if (has("fire")) extinguisher(px, L0 + 4.5, 0.22);
     if (!sober) {
-      const mood = decor.mascotMood === "hidden" ? "hide" : decor.mascotMood;
-      if (mood) {
-        flush([L0 + 2.65, 3.2, L0 + 3.45, 4]);
-        mascot(px, L0 + 3.05, lounge.blocks ? 3.6 : 4.15, mood, frame);
-      }
       if (decor.season === "halloween") {
         flush([L0 + 3.5, 0.9, L0 + 4.3, 1.7]);
         pumpkin(px, L0 + 3.9, 1.3);
@@ -16024,9 +16019,15 @@ function drawScene(layout2, base, model, frame = 0, opts = null) {
         flush([L0 + 3.35, 0.75, L0 + 4.35, 1.75]);
         xmasTree(px, L0 + 3.85, 1.25, frame);
       }
+      const mood = decor.mascotMood === "hidden" ? "hide" : decor.mascotMood;
+      if (mood) {
+        flush([L0 + 2.65, 3.2, L0 + 3.45, 4]);
+        mascot(px, L0 + 3.05, lounge.blocks ? 3.6 : 4.15, mood, frame);
+      }
     }
   };
   if (lounge.blocks) {
+    doorSide();
     yours();
     drawBlocks();
   } else for (const s of lounge.seats.filter((s2) => s2.kind === "arm")) {
@@ -16045,8 +16046,10 @@ function drawScene(layout2, base, model, frame = 0, opts = null) {
     const wilt = st === 0 && decor.lastFailMs != null;
     plant(px, 0.55, Y - 0.6, true, { n: 3 + stage * 2, H: 10 + stage * 5, wilt, flowers: stage >= 4 });
   }
-  if (!lounge.blocks) yours();
-  doorSide();
+  if (!lounge.blocks) {
+    yours();
+    doorSide();
+  }
   if (art) {
     for (const f of floorProps(layout2)) {
       flush(f.kind === "table" ? [f.x - 1, f.y - 0.95, f.x + 1, f.y + 0.95] : [f.x - 0.3, f.y - 0.3, f.x + 0.3, f.y + 0.3]);

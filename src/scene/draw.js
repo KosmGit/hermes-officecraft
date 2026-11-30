@@ -341,17 +341,19 @@ export function drawScene(layout, base, model, frame = 0, opts = null) {
     flush([layout.you.x - 0.6, layout.you.y - 0.35, layout.you.x + 0.6, layout.you.y + 1.1])
     yourDesk(px, layout, pendingDecisions(model))
   }
+  // the door side (extinguisher, season's piece, mascot: back to front) stands behind your desk (smaller x) and the first row of blocks (smaller y):
+  // drawn before both, or a walker in front of the tree or the mascot, already drawn with the desk or the blocks, would be painted over
   const doorSide = () => {
     // against the back wall under the pigeon-holes, by the door (not alone at the open right edge, far from any wall)
     if (has('fire')) extinguisher(px, L0 + 4.5, 0.22)
     if (!sober) {
-      const mood = decor.mascotMood === 'hidden' ? 'hide' : decor.mascotMood
-      if (mood) { flush([L0 + 2.65, 3.2, L0 + 3.45, 4.0]); mascot(px, L0 + 3.05, lounge.blocks ? 3.6 : 4.15, mood, frame) }
       if (decor.season === 'halloween') { flush([L0 + 3.5, 0.9, L0 + 4.3, 1.7]); pumpkin(px, L0 + 3.9, 1.3) }
       if (decor.season === 'xmas') { flush([L0 + 3.35, 0.75, L0 + 4.35, 1.75]); xmasTree(px, L0 + 3.85, 1.25, frame) }
+      const mood = decor.mascotMood === 'hidden' ? 'hide' : decor.mascotMood
+      if (mood) { flush([L0 + 2.65, 3.2, L0 + 3.45, 4.0]); mascot(px, L0 + 3.05, lounge.blocks ? 3.6 : 4.15, mood, frame) }
     }
   }
-  if (lounge.blocks) { yours(); drawBlocks() }
+  if (lounge.blocks) { doorSide(); yours(); drawBlocks() }
   else for (const s of lounge.seats.filter(s => s.kind === 'arm')) {
     box(px, s.x - 0.35, s.y - 0.3, 0, 0.7, 0.6, 7, { t: PAL.sofaT, l: PAL.sofa, r: PAL.sofaD })
     if (s.agent.name === selected) ring(s.x, s.y, s.agent.state)
@@ -369,8 +371,7 @@ export function drawScene(layout, base, model, frame = 0, opts = null) {
     const wilt = st === 0 && decor.lastFailMs != null
     plant(px, 0.55, Y - 0.6, true, { n: 3 + stage * 2, H: 10 + stage * 5, wilt, flowers: stage >= 4 })
   }
-  if (!lounge.blocks) yours()
-  doorSide()
+  if (!lounge.blocks) { yours(); doorSide() }
   // the front of the common room is furnished when it is empty: each piece after the walkers behind it, then whoever is left walks in front of everything
   if (art) {
     for (const f of floorProps(layout)) {

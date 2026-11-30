@@ -13,8 +13,11 @@ const src = f => readFileSync(new URL(`../../src/${f}`, import.meta.url), 'utf8'
 const GOLD = {
   'small-day': 'e81e8849064ea52abf066481d46e8aa67d587991',   // retaken when the whiteboards got the colour of their project's rug
   'small-night': 'f47ae13e5ab996be140462ff8b15e9d635e521b8',
-  'busy-day': 'e506997487438ee5ede6a1a12699b13037edc9ab',   // retaken when the common room got its poses and its corners, when the whiteboards got their colour, then when the cabinet of a decor given without medals showed its trophies again (it was empty)
-  'busy-night': '6f5dc7bc78af2b63530ccbc194a778362d06722e',
+  // retaken when the common room got its poses and its corners, when the whiteboards got their colour, then when the cabinet of a decor given
+  // without medals showed its trophies again (it was empty), and when the season's tree went behind your desk (it stands behind it: the desk's
+  // papers and its red flag are no longer under the tree's pot, 85 pixels)
+  'busy-day': '0e6820d4ab8284d293d884c1b2101c0bbdc5bda0',
+  'busy-night': '380c1dc86476439e97bb538e2be6725f4af9cae7',
   'empty-day': '73c7e04fe85166e710cc423042e06ecee5761673',
   'empty-night': '7d7c617742846f848aeab2f9639e806544e397a1'
 }
