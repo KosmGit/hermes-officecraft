@@ -255,7 +255,7 @@ function quickstart(ctx) {
     const first = liveTasks(b).filter(t => t.status === 'done' && finite(t.completedMs)).reduce((m, t) => (m == null || t.completedMs < m ? t.completedMs : m), null)
     if (first == null) continue
     const dt = first - b.createdMs
-    if (dt >= 0 && dt < RULES_V2.quickstartMs && (!hit || first < hit.at)) hit = { at: first, board: b.slug, minutes: Math.floor(dt / 60_000) }
+    if (dt >= 0 && dt < RULES_V2.quickstartMs && (!hit || first < hit.at)) hit = { at: first, board: b.slug, minutes: Math.max(1, Math.floor(dt / 60_000)) }
   }
   return { value: hit ? 1 : 0, ms: hit?.at, fact: ['game.fact.quickstart', hit?.board, hit?.minutes] }
 }

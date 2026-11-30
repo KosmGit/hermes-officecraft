@@ -267,7 +267,8 @@ test('dayRanges: 7 local days, oldest first, contiguous, the last one ends now; 
     assert.deepEqual([from.getHours(), from.getMinutes(), from.getSeconds()], [0, 0, 0], 'a local midnight')
     assert.ok(x.toS > x.fromS)
   }
-  for (let i = 1; i < d.length; i += 1) assert.equal(Math.floor(d[i - 1].toMs / 1000) + 1, d[i].fromS, 'no second lost between two days')
+  // a day ends on the next midnight itself (the agent half keeps started_at <= to on fractional seconds: a second before would lose the last one)
+  for (let i = 1; i < d.length; i += 1) assert.equal(d[i - 1].toS, d[i].fromS, 'no second lost between two days')
   assert.equal(new Date(d[0].fromMs).getDate(), 7)
 })
 

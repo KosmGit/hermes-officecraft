@@ -41,8 +41,11 @@ export function dayRanges(nowMs, n = DAYS_SHOWN) {
     from.setDate(from.getDate() - i)
     const next = new Date(from)
     next.setDate(next.getDate() + 1)
+    next.setHours(0, 0, 0, 0)   // a day whose midnight does not exist (clocks forward at 0 h) starts at 1 h: the day after still starts at its own midnight
     const fromMs = from.getTime()
-    const toMs = i === 0 ? nowMs : next.getTime() - 1000
+    // a past day ends on the next midnight itself: the agent half keeps `started_at <= to` on fractional seconds, so ending a second before
+    // would leave the last second of every day in no bar
+    const toMs = i === 0 ? nowMs : next.getTime()
     out.push({ fromMs, toMs, fromS: Math.floor(fromMs / 1000), toS: Math.max(Math.floor(fromMs / 1000) + 1, Math.floor(toMs / 1000)), past: i > 0 })
   }
   return out

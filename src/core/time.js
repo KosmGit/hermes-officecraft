@@ -32,11 +32,15 @@ function relativeFormatter(locale) {
 }
 
 export function formatRelative(targetMs, nowMs, locale) {
-  if (typeof targetMs !== 'number') return ''
+  if (!Number.isFinite(targetMs) || !Number.isFinite(nowMs)) return ''
   const diff = targetMs - nowMs
   const rtf = relativeFormatter(locale)
-  for (const [unit, size] of UNITS) {
-    if (Math.abs(diff) >= size || unit === 'second') return rtf.format(Math.round(diff / size), unit)
+  // the unit is chosen on the ROUNDED value: 59.6 min is « 1 hour », never « 60 minutes »
+  for (let i = UNITS.length - 1; i >= 0; i -= 1) {
+    const [unit, size] = UNITS[i]
+    const n = Math.round(diff / size)
+    const up = UNITS[i - 1]
+    if (!up || Math.abs(n) * size < up[1]) return rtf.format(n, unit)
   }
   return ''
 }

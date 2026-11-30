@@ -18,7 +18,9 @@ export const codeRef = title => {
 /** "12 min" / "2 h 05": short spans for labels (units are the same in en, fr, es). */
 export function formatSpan(ms) {
   const s = Math.max(0, Math.round((Number(ms) || 0) / 1000))
-  return s < 3600 ? `${Math.max(1, Math.round(s / 60))} min` : `${Math.floor(s / 3600)} h ${String(Math.round((s % 3600) / 60)).padStart(2, '0')}`
+  if (s < 3600) return `${Math.max(1, Math.round(s / 60))} min`
+  const m = Math.round(s / 60)   // rounded as a whole, then split: never « 1 h 60 »
+  return `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}`
 }
 
 /** A card's short reference for a list of cards: its code, else its id (a card without a code must still be named). */

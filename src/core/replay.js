@@ -41,9 +41,13 @@ export function axisTicks(fromMs, toMs, lang = 'en') {
   d.setMinutes(0, 0, 0)
   if (long) d.setHours(0)
   else d.setHours(Math.ceil(d.getHours() / (step / HOUR_MS)) * (step / HOUR_MS), 0, 0, 0)
+  let last = -Infinity
   for (let ms = d.getTime(); ms < toMs; ms += step) {
     // DST: a local day is 23 or 25 h, so the next graduation is re-read from the clock rather than added
-    const t = long ? new Date(ms).setHours(0, 0, 0, 0) : ms
+    // (noon + a day is in the next local day whatever its length; midnight + 24 h is still the same day when it lasts 25 h)
+    const t = long ? new Date(ms + 12 * HOUR_MS).setHours(0, 0, 0, 0) : ms
+    if (t <= last) continue
+    last = t
     if (t <= fromMs || at(t) < 0.08 || at(t) > 0.92) continue
     out.push({ ms: t, at: at(t), label: long ? dd.format(t) : hh.format(t) })
   }
@@ -275,7 +279,9 @@ export function nightWindow(nowMs, night = DEFAULT_NIGHT, off = localOffset) {
   const { y, m, d } = parts(nowMs, off)
   const spans = h1 <= h0 ? 1 : 0
   for (let back = 0; back <= 2; back += 1) {
-    const from = localEpoch(y, m, d - back, h0, off)
+    let from = localEpoch(y, m, d - back, h0, off)
+    // the hour that comes twice when the clocks go back: `localEpoch` gives its second pass; during the first one the night has begun all the same
+    if (from > nowMs && from - HOUR_MS <= nowMs && parts(from - HOUR_MS, off).h === h0) from -= HOUR_MS
     if (from > nowMs) continue
     const end = localEpoch(y, m, d - back + spans, h1, off)
     return { from, to: Math.min(end, nowMs), end, ongoing: nowMs < end }
