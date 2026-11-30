@@ -2,11 +2,11 @@
 import { agentSprite, GREY_STATES } from './agent.js'
 import { drawClockHands } from './clock.js'
 import { E, hslc, hx, mulc } from './color.js'
-import { DESK_Z, SEAT_Z, TD } from './constants.js'
+import { CHAIR_PULL, DESK_Z, SEAT_Z, TD } from './constants.js'
 import { beacon, bell, extinguisher, mascot, movingBox, nightLight, pumpkin, trophyCabinetLeft, xmasTree } from './decor.js'
 import { floorProps } from './floorprops.js'
 import { BLOCKS } from './lounge.js'
-import { restPose } from './wander.js'
+import { pulledChairBox, restPose } from './wander.js'
 import { boardGame, foosTable, laidTable, teaBar, tvCorner } from './breakroom.js'
 import { cupOff, drawPile, pileOf } from './pile.js'
 import { deskProps, drawChairBack, drawChairSeat, drawMonitor, halo, haloOf, meetingTable, plant, screenGlow, screenLight, steam } from './furniture.js'
@@ -27,16 +27,26 @@ export const WASH_ALPHA = 0.6
  * The wash is a mix, so a washed object stays readable: dimmed, never hidden.
  */
 function washed(px, box, inFloor, night, draw) {
+  const s = washOpen(px, box, inFloor, night)
+  draw()
+  if (s) washClose(px, s)
+}
+
+/** Open a wash: remember the pixels of `box` as they are now (null when the box is outside the frame). `washClose` washes what has changed since. */
+function washOpen(px, box, inFloor, night) {
   const x0 = Math.max(0, Math.floor(box.x0))
   const y0 = Math.max(0, Math.floor(box.y0))
   const x1 = Math.min(px.w, Math.ceil(box.x1))
   const y1 = Math.min(px.h, Math.ceil(box.y1))
   const w = x1 - x0
-  if (w <= 0 || y1 <= y0) { draw(); return }
+  if (w <= 0 || y1 <= y0) return null
   const before = new Uint8ClampedArray(w * (y1 - y0) * 4)
   for (let y = y0; y < y1; y++) before.set(px.d.subarray((y * px.w + x0) * 4, (y * px.w + x1) * 4), (y - y0) * w * 4)
-  draw()
-  const c = night ? WASH.night : WASH.day
+  return { x0, y0, x1, y1, w, before, inFloor, c: night ? WASH.night : WASH.day }
+}
+
+function washClose(px, s) {
+  const { x0, y0, x1, y1, w, before, inFloor, c } = s
   for (let y = y0; y < y1; y++) {
     for (let x = x0; x < x1; x++) {
       const j = (y * px.w + x) * 4
@@ -44,6 +54,27 @@ function washed(px, box, inFloor, night, draw) {
       const k = ((y - y0) * w + (x - x0)) * 4
       const changed = px.d[j] !== before[k] || px.d[j + 1] !== before[k + 1] || px.d[j + 2] !== before[k + 2] || px.d[j + 3] !== before[k + 3]
       if (changed || (inFloor && inFloor(x + 0.5, y + 0.5))) px.mix(x, y, c, WASH_ALPHA)
+    }
+  }
+}
+
+/** Run `draw()` inside an open wash so that what it paints is not washed with the rest (a walker has its own wash): the pixels it changed become the wash's reference. */
+function washApart(px, s, rect, draw) {
+  const x0 = Math.max(s.x0, Math.floor(rect.x0))
+  const y0 = Math.max(s.y0, Math.floor(rect.y0))
+  const x1 = Math.min(s.x1, Math.ceil(rect.x1))
+  const y1 = Math.min(s.y1, Math.ceil(rect.y1))
+  if (x1 <= x0 || y1 <= y0) { draw(); return }
+  const was = new Uint8ClampedArray((x1 - x0) * (y1 - y0) * 4)
+  for (let y = y0; y < y1; y++) was.set(px.d.subarray((y * px.w + x0) * 4, (y * px.w + x1) * 4), (y - y0) * (x1 - x0) * 4)
+  draw()
+  for (let y = y0; y < y1; y++) {
+    for (let x = x0; x < x1; x++) {
+      const j = (y * px.w + x) * 4
+      const k = ((y - y0) * (x1 - x0) + (x - x0)) * 4
+      if (px.d[j] === was[k] && px.d[j + 1] === was[k + 1] && px.d[j + 2] === was[k + 2] && px.d[j + 3] === was[k + 3]) continue
+      const m = ((y - s.y0) * s.w + (x - s.x0)) * 4
+      s.before[m] = px.d[j]; s.before[m + 1] = px.d[j + 1]; s.before[m + 2] = px.d[j + 2]; s.before[m + 3] = px.d[j + 3]
     }
   }
 }
@@ -127,12 +158,18 @@ export function drawScene(layout, base, model, frame = 0, opts = null) {
   const agentBy = new Map((model.agents || []).map(a => [a.name, a]))
   const walkers = art && layout.walkers?.length ? [...layout.walkers].sort((p, q) => p.x + p.y - (q.x + q.y)) : []
   const walked = new Set()
+  let washing = null   // the wash of the island being drawn (project filter), when a walker is drawn between two of its pieces
   const drawWalker = w => {
     const a = agentBy.get(w.name)
     if (!a) return
-    halo(px, w.x, w.y, a.state, frame, art)
-    if (a.name === selected) ring(w.x, w.y, a.state)
-    spriteAt(a, w.x, w.y, SEAT_Z, w.facing, undefined, Boolean(model.dim) && a.home !== model.dim.project, 'walk', w.step)
+    const go = () => {
+      halo(px, w.x, w.y, a.state, frame, art)
+      if (a.name === selected) ring(w.x, w.y, a.state)
+      spriteAt(a, w.x, w.y, SEAT_Z, w.facing, undefined, Boolean(model.dim) && a.home !== model.dim.project, 'walk', w.step)
+    }
+    if (!washing) { go(); return }
+    const [fx, fy] = P(w.x, w.y, 0)
+    washApart(px, washing, { x0: fx - 32, y0: fy - 64, x1: fx + 32, y1: fy + 18 }, go)
   }
   // `box` = [x0, y0, x1, y1], what is about to be drawn, in tiles. The foot of a walker is behind a box when it lies at smaller x or y than the box's near
   // corner and is not also past its far side on the other axis (then the two do not overlap on the screen): a walker that is not behind it is drawn after it.
@@ -192,19 +229,31 @@ export function drawScene(layout, base, model, frame = 0, opts = null) {
   // pods
   const dim = model.dim || null   // { boards: [slug], hall: bool }: what the project filter washes (absent = nothing)
   const dimPods = new Set(dim?.boards || [])
-  for (const p of pods) flushThen([p.x0 - 0.2, p.y0 - 0.8, p.x0 + p.w + 0.2, p.y0 + TD + 0.8], () => (dimPods.has(p.b.slug) ? (fn => { const a = podArea(layout, p); washed(px, a.box, a.inFloor, night, fn) }) : (fn => fn()))(() => {
+  // a desk whose bot is in the common room stays: its chair is pushed back, its screen is off, nobody stands on its ring. The chair then sticks out of the
+  // island's box: it is a piece of its own, drawn after the walkers behind it and before the ones in front of it (back row before the island, front row after it)
+  const pulledChair = (p, s) => {
+    flush(pulledChairBox(s))
+    if (s.row) { drawChairSeat(px, s.x, s.y + CHAIR_PULL); drawChairBack(px, s.x, s.y + CHAIR_PULL, 1, art ? p.hue : null) } else { drawChairBack(px, s.x, s.y - CHAIR_PULL, -1, art ? p.hue : null); drawChairSeat(px, s.x, s.y - CHAIR_PULL) }
+  }
+  for (const p of pods) {
+    // the project filter washes the whole island in one go, the walkers who pass between its pieces excepted
+    const a = dimPods.has(p.b.slug) ? podArea(layout, p) : null
+    washing = a ? washOpen(px, a.box, a.inFloor, night) : null
+    for (const s of p.seats) if (s.away && !s.row) pulledChair(p, s)
     const TY = p.y0
     const r0 = p.seats.filter(s => s.row === 0)
     const r1 = p.seats.filter(s => s.row === 1)
-    // a desk whose bot is in the common room stays: its chair is pushed back, its screen is off, nobody stands on its ring
-    const pull = s => (s.away ? 0.34 : 0)
+    // each piece of the island is drawn after the walkers behind it: the seats of the back row, the desk, the seats of the front row
     for (const s of r0) {
+      if (s.away) continue
+      flush([s.x - 0.4, s.y - 0.4, s.x + 0.4, s.y + 0.3])
       if (s.agent) halo(px, s.x, s.y, s.agent.state, frame, art)
-      drawChairBack(px, s.x, s.y - pull(s), -1, art ? p.hue : null)
-      drawChairSeat(px, s.x, s.y - pull(s))
+      drawChairBack(px, s.x, s.y, -1, art ? p.hue : null)
+      drawChairSeat(px, s.x, s.y)
       if (s.agent && s.agent.name === selected) ring(s.x, s.y, s.agent.state)
       if (s.agent) spriteAt(s.agent, s.x, s.y, SEAT_Z, 'front')
     }
+    flush([p.x0, TY, p.x0 + p.w, TY + TD])
     for (const [lx, ly] of [[p.x0 + 0.08, TY + 0.08], [p.x0 + p.w - 0.16, TY + 0.08], [p.x0 + 0.08, TY + TD - 0.16], [p.x0 + p.w - 0.16, TY + TD - 0.16]]) box(px, lx, ly, 0, 0.08, 0.08, DESK_Z - 2, shadeFor(PAL.leg))
     box(px, p.x0, TY, DESK_Z - 2, p.w, TD, 2, { t: PAL.deskT, l: PAL.deskL, r: PAL.deskR, hi: hx('#ffffff') })
     if (art && night) {
@@ -228,18 +277,23 @@ export function drawScene(layout, base, model, frame = 0, opts = null) {
     }
 
     for (const s of r1) {
+      if (s.away) continue
+      flush([s.x - 0.4, s.y - 0.3, s.x + 0.4, s.y + 0.45])
       if (s.agent) halo(px, s.x, s.y, s.agent.state, frame, art)
-      drawChairSeat(px, s.x, s.y + pull(s))
+      drawChairSeat(px, s.x, s.y)
       if (s.agent && s.agent.name === selected) ring(s.x, s.y, s.agent.state)
       const hung = art && s.agent?.state === 'new'   // the jacket hangs on the chair's back, not behind it
       if (s.agent && !hung) spriteAt(s.agent, s.x, s.y, SEAT_Z, 'back')
-      drawChairBack(px, s.x, s.y + pull(s), 1, art ? p.hue : null)
+      drawChairBack(px, s.x, s.y, 1, art ? p.hue : null)
       if (hung) spriteAt(s.agent, s.x, s.y + 0.3, SEAT_Z + 3, 'back')
     }
     if (has('owl') && decor.owlBoard === p.b.slug) nightLight(px, p.x0 + p.w - 0.2, TY + TD - 0.25, night)
     if (incidents.includes(p.b.slug)) beacon(px, p.x0 + p.w / 2, TY + TD / 2, frame)
     if (!sober) for (const s of p.seats) if (s.owner && (decor.recruits || []).includes(s.owner.name)) movingBox(px, s.x + 0.62, s.y + (s.row ? 0.15 : -0.1))
-  }))
+    for (const s of p.seats) if (s.away && s.row) pulledChair(p, s)
+    if (washing) washClose(px, washing)
+    washing = null
+  }
   // the common room's other corners (src/scene/lounge.js): each block's furniture and its places, in painter's order (the blocks from the back to the front)
   function drawBlocks() {
     const seatBy = new Map(lounge.seats.filter(s => !s.walking).map(s => [s.spot, s]))   // a bot on its way is drawn by the walkers' pass
