@@ -30,7 +30,7 @@ import { hash } from './util.js'
 
 /** One grid cell = half a tile. */
 export const CELL = 0.5
-/** The time block a bot may leave in (ms): one turn at most a block, at a moment of the block drawn from its name. 30 s to 3 min between two turns. */
+/** The time block a bot may leave in (ms): one visit at most a block, leaving at a moment of the block drawn from its name, back on its own place before the block is over. */
 export const BLOCK_MS = 105_000
 /** What a bot does on its place is drawn again every slot (ms), so that nobody plays the same game all day. */
 export const EPOCH_MS = 1_200_000

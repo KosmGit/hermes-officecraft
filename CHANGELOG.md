@@ -11,7 +11,8 @@ and the project uses [Semantic Versioning](https://semver.org/).
   room made of corners (sofa, screen, table, armchairs, foosball, bean bags, coffee) instead of at its desk; its desk, on the island of
   its project, stays reserved and dark. Islands never move with who works. The replay uses the same rule and the same desks as the live view.
 - The common room lives. Each resting agent does something on its place (console, meal, book, board game, foosball, coffee; a nap on the
-  sofa) and, live only, changes place every 30 s to 3 min, walking through the aisles (never through a desk, a wall or another agent).
+  sofa) and, live only, about every two minutes walks to another free corner for 15 to 35 s and back to its own place, through the
+  aisles (never through a desk, a wall or another agent). An agent whose card starts or ends walks between its desk and the room.
   The turns come from the name and the time, so two windows show the same room. The replay, reduced motion and sober mode show nobody
   walking. The corners are furnished (a screen with a small game, a laid table, a foosball table, a board game, a tea bar).
 - Only an agent that sleeps keeps the white "zz" drawn beside its head: who plays, eats or reads says it does not work by what it does. Its label in the scene no longer carries a second,
