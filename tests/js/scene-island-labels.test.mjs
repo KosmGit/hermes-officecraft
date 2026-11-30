@@ -250,17 +250,16 @@ test('the whiteboard of a project wears the colour of its rug on its top bar, on
   assert.ok(moved > 20, `${moved} samples of the bar`)
 })
 
-test('the first art direction is untouched: the base and a frame of a room with boards are the bytes they were before the boards got their colour', () => {
+test('the first art direction is untouched: the base of a room with boards keeps the bytes it had before the boards got their colour', () => {
   const agent = (name, state, home) => ({ name, label: name, state, home, task: null, badge: null, tag: null })
   const o = { agents: ['working', 'waiting', 'idle', 'active', 'working', 'offline', 'idle'].map((s, i) => agent('a' + i, s, 'b' + (i % 3))), boards: [0, 1, 2].map(i => ({ slug: 'b' + i, counts: { todo: 2, running: 1, done: 3 }, total: 6, blocked: [] })), ops: null }
   const sha = d => createHash('sha1').update(d).digest('hex')
   const got = [false, true].map(night => {
     const model = toSceneModel(o, { nowMs: 1e12, classic: true, night })
     const layout = layoutScene(model)
-    const base = scene.buildBase(layout, model)
-    return [sha(base.d), sha(scene.drawScene(layout, base, model, 0).d)]
+    return sha(scene.buildBase(layout, model).d)   // the boards are baked in the base (a frame also shows the wall clock: local time)
   })
-  assert.deepEqual(got, [['1039ff4c9f0cc0e259ef4b568ef566f8456f4f37', '7f96b6566477fcc763d262d2af10455e79eac89c'], ['bd63d096016a7bf31d455281dccf924c5b5dcc4c', '14e91780fc6e83aed0d17e0787e03dedcb2e319d']])
+  assert.deepEqual(got, ['1039ff4c9f0cc0e259ef4b568ef566f8456f4f37', 'bd63d096016a7bf31d455281dccf924c5b5dcc4c'])
 })
 
 test('solidRects covers every corner of the projected desks and chairs (each strip of 2 px is as wide as the furniture anywhere in it)', () => {
