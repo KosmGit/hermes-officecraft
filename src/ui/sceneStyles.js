@@ -78,7 +78,7 @@ export const SCENE_CSS = `
 .oc-station[data-upstream],.oc-lrow[data-upstream]{z-index:2;outline:2px dashed ${COOL};outline-offset:1px;background:color-mix(in oklab, ${COOL} 14%, transparent)}
 .oc-station[aria-pressed="true"] .oc-chip{border-color:var(--sel)}
 .oc-station[aria-pressed="true"]{box-shadow:0 0 0 2px var(--sel);background:color-mix(in oklab, var(--sel) 12%, transparent)}
-.oc-zone{position:absolute;left:0;top:0;display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 8px;border-radius:8px;font:inherit;font-size:11px;line-height:1;white-space:nowrap;
+.oc-zone{position:absolute;left:0;top:0;box-sizing:border-box;display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 8px;border-radius:8px;font:inherit;font-size:11px;line-height:1;white-space:nowrap;
   background:${CARD};border:1px solid ${EDGE};color:var(--foreground);box-shadow:${SHADOW};pointer-events:auto}
 .oc-zone b{font-weight:600;flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .oc-mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-variant-numeric:tabular-nums}

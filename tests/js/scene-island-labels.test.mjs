@@ -287,3 +287,7 @@ test('placeIsland: a long name whose floor is taken finds its board without test
   assert.deepEqual([got.kind, got.mode, got.w], ['wall', 'full', 226])
   assert.ok(probes < 20000, `${probes} probes (every width of every size, every column and every drop: about 100 000)`)
 })
+
+test('an island label is sized border to border: the width the placer gives it is the width it takes, whatever the host\'s box-sizing', () => {
+  assert.match(SCENE_CSS, /\.oc-zone\{[^}]*box-sizing:border-box/)
+})
