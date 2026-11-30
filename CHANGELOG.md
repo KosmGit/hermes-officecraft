@@ -34,6 +34,9 @@ and the project uses [Semantic Versioning](https://semver.org/).
   passes behind, wherever it goes (it used to vanish under a screen, a shelf, the sofa, the mascot or the tree it walked in front
   of), and no longer walks through the tree or the pumpkin of the season. The tree now stands behind your desk (it hid the desk's
   papers and its flag).
+- Scene: the chair of an empty desk, pulled back from it, is no longer walked through and no longer drawn over a walker who passes in
+  front of it: the agents' ways keep clear of it (an agent steps out of its seat sideways and goes along the wall behind the back row), and
+  each pulled chair is drawn on its own in depth order, inside the wash of the project filter.
 
 ### Fixed
 

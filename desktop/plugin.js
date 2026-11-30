@@ -653,6 +653,7 @@ var TD = 1.5;
 var SW = 1.9;
 var DESK_Z = 14;
 var SEAT_Z = 9;
+var CHAIR_PULL = 0.34;
 var projectAt = (ox, oy, x, y, z = 0) => [ox + (x - y) * TW2, oy + (x + y) * TH2 - z];
 
 // src/scene/util.js
@@ -14068,10 +14069,17 @@ function activityOf(name, kind, night, epoch = 0) {
 }
 var GRIDS = /* @__PURE__ */ new WeakMap();
 var POCKETS = { console: [0.35, 0.65, 2.7, 0.8], arm: [0.35, 1, 2.7, 0.5] };
+function pulledChairBox(s, pad = 0) {
+  const cy = s.y + (s.row ? CHAIR_PULL : -CHAIR_PULL);
+  return s.row ? [s.x - 0.28 - pad, cy - 0.28, s.x + 0.28 + pad, cy + 0.34 + pad] : [s.x - 0.28 - pad, cy - 0.34, s.x + 0.28 + pad, cy + 0.28];
+}
 function obstacles(layout2, season = null) {
   const { X, Y, pods, you, lounge } = layout2;
   const B = [[-9, -9, 0.9, Y + 9], [-9, -9, X + 9, 0.9], [X - 0.6, -9, X + 9, Y + 9], [-9, Y - 0.6, X + 9, Y + 9]];
-  for (const p of pods) B.push([p.x0 - 0.2, p.y0 - 0.8, p.x0 + p.w + 0.2, p.y0 + TD + 0.8]);
+  for (const p of pods) {
+    B.push([p.x0 - 0.2, p.y0 - 0.8, p.x0 + p.w + 0.2, p.y0 + TD + 0.8]);
+    for (const s of p.seats) if (s.owner) B.push(pulledChairBox(s, 0.1));
+  }
   for (const f of loungeFurniture(layout2)) B.push([f.x - 0.1, f.y - 0.1, f.x + f.w + 0.1, f.y + f.d + 0.1]);
   for (const b of lounge.blocks || []) {
     const q = POCKETS[b.kind];
@@ -14126,7 +14134,7 @@ function gridOf(layout2, season = null) {
       main = s;
     }
   }
-  const g = { nx, ny, blocked, area, main, season };
+  const g = { nx, ny, blocked, area, main, season, seats: layout2.pods.flatMap((p) => p.seats.filter((s) => s.owner).map((s) => ({ x: s.x, y: s.y, row: s.row }))) };
   GRIDS.set(layout2, g);
   return g;
 }
@@ -14267,12 +14275,21 @@ function sees(g, hard, x0, y0, x1, y1, keep = null) {
   }
   return true;
 }
+var SIDE_STEP = 0.42;
+function deskExit(g, p) {
+  const s = g.seats && g.seats.find((q) => Math.abs(q.x - p[0]) < 1e-6 && Math.abs(q.y - p[1]) < 1e-6);
+  return s ? [s.x - SIDE_STEP, s.y] : null;
+}
 function routeOf2(g, a, b, dyn = null) {
-  const c0 = accessOf(g, a[0], a[1], dyn?.hard);
-  const c1 = accessOf(g, b[0], b[1], dyn?.hard);
+  const sa = deskExit(g, a);
+  const sb = deskExit(g, b);
+  const c0 = accessOf(g, (sa || a)[0], (sa || a)[1], dyn?.hard);
+  const c1 = accessOf(g, (sb || b)[0], (sb || b)[1], dyn?.hard);
   const cells = findPath(g, c0, c1, dyn);
   if (!cells) return null;
   const pts = cells.map((c) => [cellX(g, c), cellY(g, c)]);
+  if (sa) pts.unshift(sa, [sa[0], pts[0][1]]);
+  if (sb) pts.push([sb[0], pts[pts.length - 1][1]], sb);
   const keep = [pts[0]];
   let i = 0;
   while (i < pts.length - 1) {
@@ -15698,19 +15715,23 @@ var pendingDecisions = (model) => (model.boards || []).reduce((n, b) => n + (b.b
 var WASH = { day: [238, 240, 244], night: [16, 18, 26] };
 var WASH_ALPHA = 0.6;
 function washed(px, box2, inFloor, night, draw) {
+  const s = washOpen(px, box2, inFloor, night);
+  draw();
+  if (s) washClose(px, s);
+}
+function washOpen(px, box2, inFloor, night) {
   const x0 = Math.max(0, Math.floor(box2.x0));
   const y0 = Math.max(0, Math.floor(box2.y0));
   const x1 = Math.min(px.w, Math.ceil(box2.x1));
   const y1 = Math.min(px.h, Math.ceil(box2.y1));
   const w = x1 - x0;
-  if (w <= 0 || y1 <= y0) {
-    draw();
-    return;
-  }
+  if (w <= 0 || y1 <= y0) return null;
   const before = new Uint8ClampedArray(w * (y1 - y0) * 4);
   for (let y = y0; y < y1; y++) before.set(px.d.subarray((y * px.w + x0) * 4, (y * px.w + x1) * 4), (y - y0) * w * 4);
-  draw();
-  const c = night ? WASH.night : WASH.day;
+  return { x0, y0, x1, y1, w, before, inFloor, c: night ? WASH.night : WASH.day };
+}
+function washClose(px, s) {
+  const { x0, y0, x1, y1, w, before, inFloor, c } = s;
   for (let y = y0; y < y1; y++) {
     for (let x = x0; x < x1; x++) {
       const j = (y * px.w + x) * 4;
@@ -15718,6 +15739,31 @@ function washed(px, box2, inFloor, night, draw) {
       const k = ((y - y0) * w + (x - x0)) * 4;
       const changed = px.d[j] !== before[k] || px.d[j + 1] !== before[k + 1] || px.d[j + 2] !== before[k + 2] || px.d[j + 3] !== before[k + 3];
       if (changed || inFloor && inFloor(x + 0.5, y + 0.5)) px.mix(x, y, c, WASH_ALPHA);
+    }
+  }
+}
+function washApart(px, s, rect, draw) {
+  const x0 = Math.max(s.x0, Math.floor(rect.x0));
+  const y0 = Math.max(s.y0, Math.floor(rect.y0));
+  const x1 = Math.min(s.x1, Math.ceil(rect.x1));
+  const y1 = Math.min(s.y1, Math.ceil(rect.y1));
+  if (x1 <= x0 || y1 <= y0) {
+    draw();
+    return;
+  }
+  const was = new Uint8ClampedArray((x1 - x0) * (y1 - y0) * 4);
+  for (let y = y0; y < y1; y++) was.set(px.d.subarray((y * px.w + x0) * 4, (y * px.w + x1) * 4), (y - y0) * (x1 - x0) * 4);
+  draw();
+  for (let y = y0; y < y1; y++) {
+    for (let x = x0; x < x1; x++) {
+      const j = (y * px.w + x) * 4;
+      const k = ((y - y0) * (x1 - x0) + (x - x0)) * 4;
+      if (px.d[j] === was[k] && px.d[j + 1] === was[k + 1] && px.d[j + 2] === was[k + 2] && px.d[j + 3] === was[k + 3]) continue;
+      const m = ((y - s.y0) * s.w + (x - s.x0)) * 4;
+      s.before[m] = px.d[j];
+      s.before[m + 1] = px.d[j + 1];
+      s.before[m + 2] = px.d[j + 2];
+      s.before[m + 3] = px.d[j + 3];
     }
   }
 }
@@ -15783,12 +15829,21 @@ function drawScene(layout2, base, model, frame = 0, opts = null) {
   const agentBy = new Map((model.agents || []).map((a) => [a.name, a]));
   const walkers = art && layout2.walkers?.length ? [...layout2.walkers].sort((p, q) => p.x + p.y - (q.x + q.y)) : [];
   const walked = /* @__PURE__ */ new Set();
+  let washing = null;
   const drawWalker = (w) => {
     const a = agentBy.get(w.name);
     if (!a) return;
-    halo(px, w.x, w.y, a.state, frame, art);
-    if (a.name === selected) ring(w.x, w.y, a.state);
-    spriteAt(a, w.x, w.y, SEAT_Z, w.facing, void 0, Boolean(model.dim) && a.home !== model.dim.project, "walk", w.step);
+    const go = () => {
+      halo(px, w.x, w.y, a.state, frame, art);
+      if (a.name === selected) ring(w.x, w.y, a.state);
+      spriteAt(a, w.x, w.y, SEAT_Z, w.facing, void 0, Boolean(model.dim) && a.home !== model.dim.project, "walk", w.step);
+    };
+    if (!washing) {
+      go();
+      return;
+    }
+    const [fx, fy] = P(w.x, w.y, 0);
+    washApart(px, washing, { x0: fx - 32, y0: fy - 64, x1: fx + 32, y1: fy + 18 }, go);
   };
   const drawBefore = (w) => {
     for (const u of walkers) {
@@ -15850,21 +15905,33 @@ function drawScene(layout2, base, model, frame = 0, opts = null) {
   box(px, L0 + 2.74, 0.14, 16, 0.32, 0.32, 13, { t: E(hx("#b9e2f7")), l: E(hx("#9fd3f0")), r: E(hx("#86c3e6")) });
   const dim = model.dim || null;
   const dimPods = new Set(dim?.boards || []);
-  for (const p of pods) flushThen([p.x0 - 0.2, p.y0 - 0.8, p.x0 + p.w + 0.2, p.y0 + TD + 0.8], () => (dimPods.has(p.b.slug) ? ((fn) => {
-    const a = podArea(layout2, p);
-    washed(px, a.box, a.inFloor, night, fn);
-  }) : ((fn) => fn()))(() => {
+  const pulledChair = (p, s) => {
+    flush(pulledChairBox(s));
+    if (s.row) {
+      drawChairSeat(px, s.x, s.y + CHAIR_PULL);
+      drawChairBack(px, s.x, s.y + CHAIR_PULL, 1, art ? p.hue : null);
+    } else {
+      drawChairBack(px, s.x, s.y - CHAIR_PULL, -1, art ? p.hue : null);
+      drawChairSeat(px, s.x, s.y - CHAIR_PULL);
+    }
+  };
+  for (const p of pods) {
+    const a = dimPods.has(p.b.slug) ? podArea(layout2, p) : null;
+    washing = a ? washOpen(px, a.box, a.inFloor, night) : null;
+    for (const s of p.seats) if (s.away && !s.row) pulledChair(p, s);
     const TY2 = p.y0;
     const r0 = p.seats.filter((s) => s.row === 0);
     const r1 = p.seats.filter((s) => s.row === 1);
-    const pull = (s) => s.away ? 0.34 : 0;
     for (const s of r0) {
+      if (s.away) continue;
+      flush([s.x - 0.4, s.y - 0.4, s.x + 0.4, s.y + 0.3]);
       if (s.agent) halo(px, s.x, s.y, s.agent.state, frame, art);
-      drawChairBack(px, s.x, s.y - pull(s), -1, art ? p.hue : null);
-      drawChairSeat(px, s.x, s.y - pull(s));
+      drawChairBack(px, s.x, s.y, -1, art ? p.hue : null);
+      drawChairSeat(px, s.x, s.y);
       if (s.agent && s.agent.name === selected) ring(s.x, s.y, s.agent.state);
       if (s.agent) spriteAt(s.agent, s.x, s.y, SEAT_Z, "front");
     }
+    flush([p.x0, TY2, p.x0 + p.w, TY2 + TD]);
     for (const [lx, ly] of [[p.x0 + 0.08, TY2 + 0.08], [p.x0 + p.w - 0.16, TY2 + 0.08], [p.x0 + 0.08, TY2 + TD - 0.16], [p.x0 + p.w - 0.16, TY2 + TD - 0.16]]) box(px, lx, ly, 0, 0.08, 0.08, DESK_Z - 2, shadeFor(PAL.leg));
     box(px, p.x0, TY2, DESK_Z - 2, p.w, TD, 2, { t: PAL.deskT, l: PAL.deskL, r: PAL.deskR, hi: hx("#ffffff") });
     if (art && night) {
@@ -15892,12 +15959,14 @@ function drawScene(layout2, base, model, frame = 0, opts = null) {
       deskProps(px, s.x, TY2 + TD - 0.36, s.owner, 1, sober, art ? frame : null, art && cupOff(pileOf(s.owner)));
     }
     for (const s of r1) {
+      if (s.away) continue;
+      flush([s.x - 0.4, s.y - 0.3, s.x + 0.4, s.y + 0.45]);
       if (s.agent) halo(px, s.x, s.y, s.agent.state, frame, art);
-      drawChairSeat(px, s.x, s.y + pull(s));
+      drawChairSeat(px, s.x, s.y);
       if (s.agent && s.agent.name === selected) ring(s.x, s.y, s.agent.state);
       const hung = art && s.agent?.state === "new";
       if (s.agent && !hung) spriteAt(s.agent, s.x, s.y, SEAT_Z, "back");
-      drawChairBack(px, s.x, s.y + pull(s), 1, art ? p.hue : null);
+      drawChairBack(px, s.x, s.y, 1, art ? p.hue : null);
       if (hung) spriteAt(s.agent, s.x, s.y + 0.3, SEAT_Z + 3, "back");
     }
     if (has("owl") && decor.owlBoard === p.b.slug) nightLight(px, p.x0 + p.w - 0.2, TY2 + TD - 0.25, night);
@@ -15905,7 +15974,10 @@ function drawScene(layout2, base, model, frame = 0, opts = null) {
     if (!sober) {
       for (const s of p.seats) if (s.owner && (decor.recruits || []).includes(s.owner.name)) movingBox(px, s.x + 0.62, s.y + (s.row ? 0.15 : -0.1));
     }
-  }));
+    for (const s of p.seats) if (s.away && s.row) pulledChair(p, s);
+    if (washing) washClose(px, washing);
+    washing = null;
+  }
   function drawBlocks() {
     const seatBy = new Map(lounge.seats.filter((s) => !s.walking).map((s) => [s.spot, s]));
     const spotBy = new Map(lounge.spots.map((s) => [s.id, s]));
