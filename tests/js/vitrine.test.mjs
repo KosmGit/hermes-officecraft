@@ -134,7 +134,7 @@ test('the trophies left the page: no strip, no Journal collection, no postcard b
   const page = read('src/ui/OfficePage.jsx')
   assert.match(page, /onBadge=\{openVitrine\}/)
   assert.match(page, /showBadge && vitrineOpen \? <Vitrine/, 'never rendered in sober mode or in the replay')
-  assert.match(page, /onPostcard=\{postcard\}/, 'the postcard moved into the showcase, it is not gone')
+  assert.match(page, /onPostcard=\{narrow && panelOpen \? null : postcard\}/, 'the postcard moved into the showcase, it is not gone')
   const col = read('src/ui/Collection.jsx')
   assert.doesNotMatch(col, /oc-strip|oc-ttslot|onMouseEnter/)
 })

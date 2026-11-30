@@ -66,7 +66,8 @@ export function toSceneModel(office, extras = {}) {
     const last = a.lastActivityMs ?? null
     return {
       name: a.name,
-      state: a.state || 'unknown',
+      // a state is a key of the drawing's tables: a word that is also a property of every object (« constructor ») would read a function there
+      state: typeof a.state === 'string' && a.state && !(a.state in Object.prototype) ? a.state : 'unknown',
       home: a.home || null,
       description: p.description ?? a.description ?? '',
       skills: Array.isArray(p.skills) ? p.skills : [],

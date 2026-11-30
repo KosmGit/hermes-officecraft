@@ -29,7 +29,7 @@ export function labelOf(agent, tag) {
 
 /** Priority of a label when two compete (lower wins): selected, waits for you, silent, works, active, the rest. Same order as src/core/hud.js foldRank (tested). */
 const RANK = { waiting: 0, stale: 1, working: 2, active: 3 }
-export const labelRank = ({ selected, state }) => (selected ? -1 : RANK[state] ?? 4)
+export const labelRank = ({ selected, state }) => (selected ? -1 : Object.hasOwn(RANK, state) ? RANK[state] : 4)
 
 /** Size of a folded label (its dot), CSS px, border included. */
 export const DOT = 15   // an 11 px state sign, 1 px of padding and the border
@@ -350,6 +350,7 @@ export function placeLabels({ agents, islands = [], sprites, frac, solids = [], 
   // the common room's label first: the front of the room is its only spot, the islands have two
   for (const it of [...islands].sort((p, q) => (q.key === 'hall') - (p.key === 'hall'))) {
     const sizes = it.sizes || [{ w: it.w, h: it.h, mode: 'full' }]
+    if (!sizes.length) continue
     const others = indexOf(wallBoards.filter(r => r.board !== it.key))
     const hard = { hit: (r, g) => solid.hit(r, g) || others.hit(r, g) || islandsSeen.hit(r, 4) }
     const spots = (it.spots || [{ a: it.a, span: it.span, drop: it.drop }]).map(sp => ({ ...sp, a: [sp.a[0] * S, sp.a[1] * S], span: sp.span * S }))

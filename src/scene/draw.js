@@ -172,7 +172,7 @@ export function drawScene(layout, base, model, frame = 0, opts = null) {
       }
     } else plant(px, ax, 0.45, true)
   })
-  if (!sober) trophyCabinetLeft(px, layout.cabinetY, achievementIds(decor), decor.medals || null)
+  if (!sober) trophyCabinetLeft(px, layout.cabinetY, achievementIds(decor), decor.medals?.length ? decor.medals : null)
   // kitchenette + door side
   const L0 = lounge.x0
   powerPanel(px, 0, 2.2, frame, ops)

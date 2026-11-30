@@ -490,6 +490,7 @@ export function OfficePage({ ctx }) {
           <OfficeScene
             office={office}
             profiles={profiles}
+            onProject={setProject}
             nowMs={nowMs}
             night={night}
             selected={picked?.name ?? null}
@@ -637,7 +638,7 @@ export function OfficePage({ ctx }) {
         {roster.data ? <HireDialog open={hireOpen} onClose={closeHire} profiles={hireList} orders={orders} onSeeBot={name => { setHireOpen(false); pickAgent(name) }} /> : null}
         {roster.data && writes.includes('campaign') ? <CampaignDialog open={campaignOpen} onClose={closeCampaign} desks={desks} boards={liveOffice.boards} sceneBy={sceneByName} orders={orders} writes={writes} replay={replayOn} /> : null}
         {usageOpen ? <UsageDialog open={usageOpen} onClose={closeUsage} ctx={ctx} usageServed={reads.includes('usage')} replayServed={replayServed} /> : null}
-        {showBadge && vitrineOpen ? <Vitrine open={vitrineOpen} onClose={closeVitrine} game={game} office={liveOffice} readMs={live.dataUpdatedAt || nowMs} nowMs={nowMs} onPostcard={postcard} t={t} /> : null}
+        {showBadge && vitrineOpen ? <Vitrine open={vitrineOpen} onClose={closeVitrine} game={game} office={liveOffice} readMs={live.dataUpdatedAt || nowMs} nowMs={nowMs} onPostcard={narrow && panelOpen ? null : postcard} t={t} /> : null}
         {llmOn ? <DecorDialog open={decorOpen} onClose={closeDecor} /> : null}
         {llmOn ? <SeatingDialog open={seatOpen} onClose={closeSeat} weights={weights} choice={seatChoice} onChoice={setSeatChoice} /> : null}
       </div>

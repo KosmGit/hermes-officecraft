@@ -1,10 +1,10 @@
 /* Deterministic helpers shared by the scene engine. No state, no DOM. */
 
-/** FNV-1a over the string's code points (first UTF-16 unit of each). */
+/** FNV-1a over the string's code points (whole: two emoji are two different names). */
 export function hash(str) {
   let h = 2166136261
   for (const ch of str) {
-    h ^= ch.charCodeAt(0)
+    h ^= ch.codePointAt(0)
     h = Math.imul(h, 16777619)
   }
   return h >>> 0

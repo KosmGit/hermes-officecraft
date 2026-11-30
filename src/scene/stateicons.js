@@ -16,7 +16,7 @@ export const STATE_ICONS = Object.freeze({
 
 /** The ink cells of a state's sign, as [x, y]; a state the office does not know reads as « unknown ». */
 export function stateIconCells(state) {
-  const art = STATE_ICONS[state] || STATE_ICONS.unknown
+  const art = Object.hasOwn(STATE_ICONS, state) ? STATE_ICONS[state] : STATE_ICONS.unknown
   const out = []
   art.forEach((row, y) => { for (let x = 0; x < row.length; x++) if (row[x] === '#') out.push([x, y]) })
   return out

@@ -53,7 +53,7 @@ export function mailRoom(px, x, ops) {
     const [sx, sy] = px.P(x + 0.08 + (i % 4) * 0.21, 0.22, 33 - Math.floor(i / 4) * 5)
     for (let t = 0; t < 4; t++) for (let u = 0; u < 4; u++) px.put(Math.round(sx) + u, Math.round(sy) - t + Math.floor(u / 2), hx('#4a3220'))
     if (p) {
-      const on = gatewayDown(ops) ? '#8a8f99' : (PLATFORM_COLOR[p.state] || '#ff4b3e')
+      const on = gatewayDown(ops) ? '#8a8f99' : (Object.hasOwn(PLATFORM_COLOR, p.state) ? PLATFORM_COLOR[p.state] : '#ff4b3e')
       px.put(Math.round(sx) + 1, Math.round(sy) - 1, hx('#f4f1ea'))
       px.put(Math.round(sx) + 2, Math.round(sy) - 1, hx('#f4f1ea'))
       px.put(Math.round(sx) + 3, Math.round(sy) - 3, E(hx(on)), true)

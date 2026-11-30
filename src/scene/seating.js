@@ -6,7 +6,7 @@
 
 export const RELAYS_MAX = 60   // the pairs kept, strongest first (the agent half sends no more: hermes_officecraft/llm.py RELAYS_MAX)
 
-const pairKey = (a, b) => (a < b ? `${a}|${b}` : `${b}|${a}`)
+const pairKey = (a, b) => JSON.stringify(a < b ? [a, b] : [b, a])   // read back as written: a name may hold any character, a separator too
 const byName = (p, q) => (p < q ? -1 : p > q ? 1 : 0)
 
 /**
@@ -29,7 +29,7 @@ export function relayWeights(boards, names = null) {
     }
   }
   return [...w.entries()]
-    .map(([k, n]) => { const [a, c] = k.split('|'); return [a, c, n] })
+    .map(([k, n]) => { const [a, c] = JSON.parse(k); return [a, c, n] })
     .sort((p, q) => q[2] - p[2] || byName(p[0], q[0]) || byName(p[1], q[1]))
     .slice(0, RELAYS_MAX)
 }

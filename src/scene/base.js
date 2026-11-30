@@ -228,7 +228,7 @@ export function buildBase(layout, model) {
   px.poly([P(0, 0, 0), P(0, Y, 0), P(0, Y, WH), P(0, 0, WH)], leftShade)
   // back wall (plane y=0) with decals
   const decals = []
-  const centurions = decor.sober ? [] : decor.centurions
+  const centurions = decor.sober ? [] : decor.centurions || []
   pods.forEach(p => {
     const wb = whiteboard(p, TW2, art)
     decals.push(wb)

@@ -128,9 +128,9 @@ const MEMO_MAX = 256
 export function detectRole(a) {
   // the same agent object, drawn frame after frame: no key to build while what it was judged on is the very same
   const seen = ROLE_OF.get(a)
-  if (seen && seen.name === a.name && seen.description === a.description && seen.skills === a.skills && seen.copied === a.copiedSkills) return seen.best
+  if (seen && seen.name === a.name && seen.description === a.description && seen.skills === a.skills && seen.n === (a.skills?.length ?? 0) && seen.copied === a.copiedSkills && seen.cn === (a.copiedSkills?.length ?? 0)) return seen.best
   const best = detectRoleByKey(a)
-  ROLE_OF.set(a, { name: a.name, description: a.description, skills: a.skills, copied: a.copiedSkills, best })
+  ROLE_OF.set(a, { name: a.name, description: a.description, skills: a.skills, n: a.skills?.length ?? 0, copied: a.copiedSkills, cn: a.copiedSkills?.length ?? 0, best })
   return best
 }
 const ROLE_OF = new WeakMap()
