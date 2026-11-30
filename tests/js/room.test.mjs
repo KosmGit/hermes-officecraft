@@ -7,7 +7,7 @@ import { test } from 'node:test'
 
 import { DECOR_OFF, anchors, layoutScene, project, spriteBoxes, toSceneModel } from '../../src/scene/index.js'
 import { carryOver, geometrySig, roomStep } from '../../src/scene/room.js'
-import { BLOCK_MS } from '../../src/scene/wander.js'
+import { BLOCK_MS, withMotion } from '../../src/scene/wander.js'
 
 const NOW = 1_800_000_000_000
 const BOARDS = ['alpha', 'beta', 'gamma']
@@ -460,4 +460,28 @@ test('the season\'s piece (the tree, the pumpkin) is a box nobody walks through,
   assert.equal(withTree.inside, 0, 'nobody walks through the piece')
   assert.ok(without.inside > 0, 'and it was in the way: without the season somebody did')
   assert.match(readFileSync(new URL('../../src/ui/OfficeScene.jsx', import.meta.url), 'utf8'), /season: cur\.model\.decor\?\.season \|\| null/)
+})
+
+test('a room that moves (a board added) is drawn on its new places at once: the result of the room before, read on the new layout, leaves nothing behind', () => {
+  const agents = botsOf(8, () => 'idle')
+  const sceneWith = slugs => {
+    const model = toSceneModel({ agents, boards: slugs.map(slug => ({ slug, counts: { todo: 1, done: 2 }, total: 3, blocked: [] })), ops: null }, { nowMs: NOW, decor: DECOR_OFF })
+    return { model, layout: layoutScene(model) }
+  }
+  const before = sceneWith(['alpha'])
+  const after = sceneWith(BOARDS)
+  assert.notEqual(after.layout.lounge.x0, before.layout.lounge.x0, 'the common room moved')
+  let out = roomStep(null, { agents: before.model.agents, layout: before.layout, nowMs: NOW })
+  // the page renders the new layout with what the last step said (of the room before), then takes its step
+  const rendered = withMotion(after.layout, out.res)
+  const next = roomStep(out.state, { agents: after.model.agents, layout: after.layout, nowMs: NOW + 83 })
+  const spotBy = new Map(after.layout.lounge.spots.map(s => [s.id, s]))
+  for (const eff of [rendered, next.eff]) {
+    assert.ok(eff.lounge.seats.length >= 8)
+    for (const s of eff.lounge.seats) {
+      const sp = spotBy.get(s.spot)
+      assert.ok(sp, `${s.agent.name} is on a place of this room`)
+      assert.ok(Math.abs(s.x - sp.x) < 1e-9 && Math.abs(s.y - sp.y) < 1e-9, `${s.agent.name} is drawn on its place of the room as it is now (${s.x} vs ${sp.x})`)
+    }
+  }
 })

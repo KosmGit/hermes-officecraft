@@ -49,6 +49,7 @@ export function syncedPrev(agents, layout, nowMs, night = false, season = null) 
   return wanderStep(agents, layout, origin, null, { night: Boolean(night), canonical: true, season }).prev
 }
 
+/** `season`: the season's object that stands in the room (the tree, the pumpkin: model.decor.season), which nobody walks through; null = none. */
 export function roomStep(state, { agents, layout, nowMs, night = false, season = null }) {
   const sig = geometrySig(layout, season)
   let prev = state?.prev || null
