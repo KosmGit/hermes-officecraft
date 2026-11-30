@@ -5,7 +5,7 @@ import { test } from 'node:test'
 
 import { CHAIR_PULL } from '../../src/scene/constants.js'
 import { alongRoute, obstacles, pulledChairBox } from '../../src/scene/wander.js'
-import { roomStep } from '../../src/scene/index.js'
+import { DECOR_OFF, layoutScene, roomStep, toSceneModel } from '../../src/scene/index.js'
 import { NOW0, sceneOf } from './helpers/walker-depth.mjs'
 
 const MIXS = ['working', 'idle', 'idle', 'queued', 'idle', 'working', 'idle', 'idle', 'new', 'idle']
@@ -32,14 +32,14 @@ test('the planner has a box for the chair of every desk that has an owner, where
 })
 
 /** Every route the planner produces over `seconds`, the presence of the bots flipping at `flip` s. */
-function routesOf(a, b, seconds, flip) {
+function routesOf(a, b, seconds, flip, from = 0) {
   const routes = []
   const seen = new Set()
   let st = null
   let s = a
   for (let t = 0; t <= seconds; t += 0.5) {
     if (t >= flip) s = b
-    const r = roomStep(st, { agents: s.model.agents, layout: s.layout, nowMs: NOW0 + t * 1000, night: false, season: null })
+    const r = roomStep(st, { agents: s.model.agents, layout: s.layout, nowMs: NOW0 + from + t * 1000, night: false, season: null })
     st = r.state
     for (const w of r.res.walkers) {
       const walk = r.state.prev.bots.get(w.name).walk
@@ -86,3 +86,34 @@ test('a bot steps out of its seat sideways, then goes straight to the aisle, and
   assert.ok(from >= 3 && to >= 3, `from desks: ${from}, to desks: ${to}`)
 })
 
+
+/** 6 projects, 30 bots; a bot in six has no project. The mix of states leaves several desks empty on the same row, and the way behind the row is often held by a walker. */
+function crowd(flip) {
+  const slugs = ['alpha', 'beta', 'gamma', 'delta', 'omega', 'sigma']
+  const mix = ['idle', 'queued', 'idle', 'working', 'idle', 'idle', 'new', 'idle', 'working', 'queued', 'idle']
+  const swap = st => ({ working: 'idle', idle: 'working' }[st] || st)
+  const boards = slugs.map((slug, i) => ({ slug, counts: { todo: 1, done: 2 }, total: 3, blocked: i === 0 ? [{ id: 'x' }] : [] }))
+  const agents = Array.from({ length: 30 }, (_, i) => ({ name: `agent${String(i).padStart(2, '0')}`, state: flip ? swap(mix[i % mix.length]) : mix[i % mix.length], home: i % 6 !== 5 ? slugs[i % 6] : null, description: '', lastActivityMs: 1, officeMeta: {} }))
+  const model = toSceneModel({ agents, boards, ops: null }, { nowMs: NOW0 + 40_000, night: false, decor: DECOR_OFF })
+  model.markers = false
+  return { model, layout: layoutScene(model) }
+}
+
+test('a bot leaves its desk by the way behind the back row or the aisle before the front row, never across the desk (the way nearby is held by another walker)', () => {
+  const a = crowd(false)
+  const b = crowd(true)
+  const routes = routesOf(a, b, 150, 115, 40_000)
+  assert.ok(routes.length >= 30, `routes: ${routes.length}`)
+  let fromDesk = 0
+  for (const { walk, layout, name } of routes) {
+    const desks = layout.pods.map(p => [p.x0, p.y0, p.x0 + p.w, p.y0 + 1.5])
+    const chairs = ownerSeats(layout).map(({ s }) => pulledChairBox(s))
+    if (ownerSeats(layout).some(({ s }) => Math.abs(s.x - walk.pts[0][0]) < 1e-6 && Math.abs(s.y - walk.pts[0][1]) < 1e-6)) fromDesk++
+    for (let d = 0; d <= walk.len + 1e-9; d += 0.05) {
+      const q = alongRoute(walk, d)
+      assert.ok(!desks.some(k => q.x > k[0] + 0.05 && q.x < k[2] - 0.05 && q.y > k[1] + 0.05 && q.y < k[3] - 0.05), `${name} (${walk.kind}) at ${d.toFixed(2)} tiles: (${q.x.toFixed(2)}, ${q.y.toFixed(2)}) is in a desk`)
+      assert.ok(!chairs.some(c => q.x > c[0] + 0.01 && q.x < c[2] - 0.01 && q.y > c[1] + 0.01 && q.y < c[3] - 0.01), `${name} at ${d.toFixed(2)} tiles is in a chair`)
+    }
+  }
+  assert.ok(fromDesk >= 3, `walks from a desk: ${fromDesk}`)
+})
