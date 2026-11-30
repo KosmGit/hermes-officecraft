@@ -25,6 +25,8 @@ and the project uses [Semantic Versioning](https://semver.org/).
   the front edge of its rug where the floor is free and otherwise sits on its project's whiteboard at the top of the back wall, whose top
   bar now wears the colour of the rug. A name too long for the room it finds is cut with an ellipsis (the whole name stays in the tooltip
   and the accessible name); with no room at all the label folds into its ring.
+- README: a new banner, a guided tour with the common room, the sign of each state, a diagram of the two halves; every
+  screenshot retaken on the current office.
 
 ## [0.2.0] - 2026-11-25
 

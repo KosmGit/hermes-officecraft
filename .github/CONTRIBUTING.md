@@ -32,6 +32,8 @@ hermes gateway restart                                # the agent half only relo
 - Every visible string goes through `useT()` and exists in `src/i18n/en.js`, `fr.js` and `es.js`.
 - The agent half serves whitelisted fields only. Never a card body, a comment, a path, a key or a `SOUL.md`.
 - Nothing shown in the office is invented: a new element needs a real fact from Hermes behind it.
+- Pictures live in `docs/images/` only (PNG, WebP or GIF, at most 400 KB each and 2.5 MB in all) and show made-up
+  data: the whole repository is copied to every machine that installs the plugin.
 
 ## Before you open a pull request
 
