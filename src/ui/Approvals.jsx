@@ -71,7 +71,7 @@ export function ApprovalRow({ row, orders, nowMs, grouped, filtered = false, sce
       data-approval-choice={c}
       aria-disabled={busy ? true : undefined}
       aria-describedby={`oc-ch-${req.requestId}-${c}`}
-      onClick={() => orders.requestApproval(req, c)}
+      onClick={() => { if (!busy) orders.requestApproval(req, c) }}
     >
       {t(`approvals.choice.${c}`)}
       <RiskDot risk={choiceRisk(c)} t={t} />

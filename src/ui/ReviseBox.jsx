@@ -70,9 +70,12 @@ export function DescriptionRow({ agent, description, cut = false, isDefault, ord
     else { setRefusal(refusalOf({ answer })); setPhase('refused'); setSaid('') }
   }
   const useOffer = async () => {
-    const got = await actions.readDraft('revise', offerHere.id)
-    if (!got) { setRefusal(refusalOf({ answer: { reason: 'expired' } })); setPhase('refused'); actions.forgetDraft('revise', offerHere.id); return }
-    show({ fiche: got.fiche }, offerHere.id)
+    const mine2 = ++token.current
+    const did = offerHere.id
+    const got = await actions.readDraft('revise', did)
+    if (mine2 !== token.current) return   // another bot was picked meanwhile: its row never shows this one's revision
+    if (!got) { setRefusal(refusalOf({ answer: { reason: 'expired' } })); setPhase('refused'); actions.forgetDraft('revise', did); return }
+    show({ fiche: got.fiche }, did)
   }
   const ignore = () => { setPhase('idle'); setRev(null); setAfter(''); setSaid('ignored') }
   const apply = () => { if (reviseApplicable(rev?.before, after) && !busy) orders.requestRevise(name, after.trim()) }

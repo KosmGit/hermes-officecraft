@@ -396,7 +396,6 @@ def read_replay(boards: Iterable[tuple[str, Path]], homes: list[tuple[str, Path]
     budget = usage.Budget(budget_s)
     homes = homes[:usage.MAX_PROFILES]
     home_of = dict(homes)
-    cache: dict[str, tuple[dict, Optional[str]]] = {}   # profile -> ({session id: usage}, reason): each state.db opened once
 
     def session_usage(runs: list[dict], sessions_of_run: dict[int, str]) -> dict:
         out: dict = {}

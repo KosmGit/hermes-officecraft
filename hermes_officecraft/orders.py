@@ -94,6 +94,7 @@ class AuditIn(BaseModel):
 _run_lock = threading.Lock()          # one order at a time on the server
 _state_lock = threading.Lock()
 _audit_lock = threading.Lock()        # one journal line of the page at a time
+_load_lock = threading.Lock()         # the journal is read once, and whoever arrives meanwhile waits for the table
 _seen: "OrderedDict[str, dict]" = OrderedDict()   # id -> the answer given (without `replayed`)
 _journal_loaded = False
 
@@ -132,20 +133,24 @@ def _answer_from_journal(entry: dict) -> dict:
 
 def _load_journal() -> None:
     """Once per process: the end of the journal feeds the replay table (an order replayed after a restart still
-    does nothing). A journal that cannot be read leaves the table empty and says so in the log."""
+    does nothing). A journal that cannot be read leaves the table empty and says so in the log.
+    The whole load is ONE step under ``_load_lock`` and the flag is set once the table is filled: a request that arrives while the
+    journal is being read waits here, it does not find an empty table and run an order the journal already holds."""
     global _journal_loaded
-    with _state_lock:
-        if _journal_loaded:
-            return
-        _journal_loaded = True
-    try:
-        entries = audit.read_tail(REMEMBERED, cap=REMEMBERED)   # as many ids as the table keeps, not the 50 lines the route serves
-    except Exception as exc:   # noqa: BLE001 - the replay guard degrades to memory only
-        log.warning("hermes-officecraft journal not read at start: %s", type(exc).__name__)
+    if _journal_loaded:
         return
-    with _state_lock:
-        for entry in reversed(entries):   # oldest first, so the newest ends last
-            _seen.setdefault(entry["id"], _answer_from_journal(entry))
+    with _load_lock:
+        if _journal_loaded:   # loaded while we waited
+            return
+        try:
+            entries = audit.read_tail(REMEMBERED, cap=REMEMBERED)   # as many ids as the table keeps, not the 50 lines the route serves
+        except Exception as exc:   # noqa: BLE001 - the replay guard degrades to memory only
+            log.warning("hermes-officecraft journal not read at start: %s", type(exc).__name__)
+            entries = []
+        with _state_lock:
+            for entry in reversed(entries):   # oldest first, so the newest ends last
+                _seen.setdefault(entry["id"], _answer_from_journal(entry))
+            _journal_loaded = True
 
 
 def _replayed(order_id: str, verb: str, board: Optional[str], task: Optional[str]) -> Optional[dict]:

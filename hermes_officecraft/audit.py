@@ -8,6 +8,7 @@ characters. The file is 0600 in a 0700 folder and rotates like Hermes' dashboard
 
 import json
 import logging
+import math
 import os
 import re
 import threading
@@ -74,7 +75,8 @@ def clean(entry: dict) -> dict:
         if value is None:
             continue
         if key == "ts":
-            if isinstance(value, (int, float)) and not isinstance(value, bool):
+            # `json.loads` reads Infinity and NaN: not a time, and `int()` of them raises
+            if isinstance(value, (int, float)) and not isinstance(value, bool) and (isinstance(value, int) or math.isfinite(value)):
                 out[key] = int(value)
         elif key == "len":
             if isinstance(value, int) and not isinstance(value, bool) and 0 <= value <= 1_000_000:
@@ -151,6 +153,17 @@ def append(entry: dict, directory: Path | None = None) -> dict:
     return line
 
 
+def _parse_line(line: str) -> dict:
+    """One line of the journal through the whitelist; ``{}`` for a line that is not an entry. A damaged line (cut, hand-edited,
+    a value no field accepts) is skipped: one bad line must never make the whole journal unreadable."""
+    try:
+        parsed = json.loads(line)
+        return clean(parsed) if isinstance(parsed, dict) else {}
+    except Exception as exc:   # noqa: BLE001 - the class only, never the line
+        log.debug("hermes-officecraft journal line skipped: %s", type(exc).__name__)
+        return {}
+
+
 def _tail_lines(path: Path) -> list[str]:
     try:
         with open(path, "rb") as handle:
@@ -172,11 +185,7 @@ def read_tail(limit: int = 20, directory: Path | None = None, *, cap: int = MAX_
     entries: list[dict] = []
     for name in (FILE_NAME, FILE_NAME + ".1"):
         for line in reversed(_tail_lines(folder / name)):
-            try:
-                parsed = json.loads(line)
-            except ValueError:
-                continue
-            cleaned = clean(parsed) if isinstance(parsed, dict) else {}
+            cleaned = _parse_line(line)
             if cleaned.get("id"):
                 entries.append(cleaned)
                 if len(entries) >= limit:
@@ -204,11 +213,7 @@ def _range_of(path: Path, frm: int, to: int) -> list[dict]:
         return []
     out = []
     for line in raw.decode("utf-8", errors="replace").splitlines():
-        try:
-            parsed = json.loads(line)
-        except ValueError:
-            continue
-        cleaned = clean(parsed) if isinstance(parsed, dict) else {}
+        cleaned = _parse_line(line)
         if cleaned.get("id") and "ts" in cleaned and frm <= cleaned["ts"] <= to:
             out.append(cleaned)
     return out

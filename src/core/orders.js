@@ -221,7 +221,8 @@ export function orderReducer(state, action) {
       return { ...state, phase: 'counting', sendAt: action.now + UNDO_SECONDS * 1000, left: UNDO_SECONDS, notice: null }
     case 'tick': {
       if (state.phase !== 'counting') return state
-      const left = secondsLeft(state.sendAt, action.now)
+      if (!Number.isFinite(action.now)) return state   // no clock, no countdown: nothing leaves early
+      const left = Math.min(UNDO_SECONDS, secondsLeft(state.sendAt, action.now))   // a clock set back never makes the wait longer than it is
       return left > 0 ? (left === state.left ? state : { ...state, left }) : { ...state, phase: 'sending', left: 0 }
     }
     case 'cancel':
@@ -229,6 +230,7 @@ export function orderReducer(state, action) {
       return { ...IDLE, outcome: { cancelled: true, reason: action.reason ?? null, verb: state.order.verb, board: state.order.board, task: state.order.task, code: state.order.code, choice: state.order.choice, agent: state.order.agent, title: state.order.title, wasCounting: state.phase === 'counting' } }
     case 'answered':
       if (state.phase !== 'sending') return refuse('wrong_phase')
+      if (!action.answer || typeof action.answer !== 'object') return refuse('wrong_phase')   // no answer is not an answer (`failed` says a call failed)
       return { ...state, phase: 'verifying', answer: action.answer }
     case 'failed':
       if (state.phase !== 'sending') return refuse('wrong_phase')

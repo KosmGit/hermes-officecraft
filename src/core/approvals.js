@@ -221,8 +221,8 @@ function capUnreadable(flags) {
   return Object.fromEntries(keys.slice(keys.length - UNREADABLE_MAX).map(k => [k, flags[k]]))
 }
 
-/** The same request seen again without its command keeps the one already known (one request id, one command). */
-const keepCommand = (r, known) => (r.command || !known.command ? r : { ...r, command: known.command, commandCut: known.commandCut })
+/** The same request seen again without its command keeps the one already known (one request id, one command), and the answers that command allows. */
+const keepCommand = (r, known) => (r.command || !known.command ? r : { ...r, command: known.command, commandCut: known.commandCut, choices: known.choices })
 
 function dropKey(obj, key) {
   if (!(key in obj)) return obj
