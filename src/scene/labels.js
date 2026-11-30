@@ -127,18 +127,21 @@ export function solidRects(layout) {
   for (const h of hulls) {
     const ys = h.map(q => q[1])
     for (let y = Math.floor(Math.min(...ys)); y < Math.ceil(Math.max(...ys)); y += 2) {
-      const yc = y + 1
+      // the whole strip [y, y + 2], not its middle line: the polygon's widest point in it is on one of its two edges or a corner inside it
       let x0 = Infinity
       let x1 = -Infinity
-      for (let i = 0, j = h.length - 1; i < h.length; j = i++) {
-        const [xi, yi] = h[i]
-        const [xj, yj] = h[j]
-        if ((yi > yc) === (yj > yc)) continue
-        const x = xi + ((yc - yi) * (xj - xi)) / (yj - yi)
-        x0 = Math.min(x0, x)
-        x1 = Math.max(x1, x)
+      for (const [xv, yv] of h) if (yv >= y && yv <= y + 2) { x0 = Math.min(x0, xv); x1 = Math.max(x1, xv) }
+      for (const yc of [y, y + 2]) {
+        for (let i = 0, j = h.length - 1; i < h.length; j = i++) {
+          const [xi, yi] = h[i]
+          const [xj, yj] = h[j]
+          if (yi === yj || yc < Math.min(yi, yj) || yc > Math.max(yi, yj)) continue
+          const x = xi + ((yc - yi) * (xj - xi)) / (yj - yi)
+          x0 = Math.min(x0, x)
+          x1 = Math.max(x1, x)
+        }
       }
-      if (x1 > x0) out.push({ x0: Math.floor(x0), y0: y, x1: Math.ceil(x1), y1: y + 2, ...(h.board !== undefined ? { board: h.board } : {}), ...(h.pod !== undefined ? { pod: h.pod } : {}) })
+      if (x1 >= x0) out.push({ x0: Math.floor(x0), y0: y, x1: Math.max(Math.ceil(x1), Math.floor(x0) + 1), y1: y + 2, ...(h.board !== undefined ? { board: h.board } : {}), ...(h.pod !== undefined ? { pod: h.pod } : {}) })
     }
   }
   return out

@@ -262,3 +262,18 @@ test('the first art direction is untouched: the base and a frame of a room with 
   })
   assert.deepEqual(got, [['1039ff4c9f0cc0e259ef4b568ef566f8456f4f37', '7f96b6566477fcc763d262d2af10455e79eac89c'], ['bd63d096016a7bf31d455281dccf924c5b5dcc4c', '14e91780fc6e83aed0d17e0787e03dedcb2e319d']])
 })
+
+test('solidRects covers every corner of the projected desks and chairs (each strip of 2 px is as wide as the furniture anywhere in it)', () => {
+  let missed = 0
+  for (const n of [2, 5, 8]) {
+    const layout = layoutScene(toSceneModel(office(13, SLUGS.slice(0, n)), { nowMs: NOW, night: false, decor: DECOR_OFF }))
+    const rects = labels.solidRects(layout)
+    const { ox, oy } = layout.origin
+    const corners = (x, y, dx, dy, h) => [[x, y], [x + dx, y], [x + dx, y + dy], [x, y + dy]].flatMap(([a, b]) => [projectAt(ox, oy, a, b, 0), projectAt(ox, oy, a, b, h)])
+    for (const p of layout.pods) {
+      const pts = [...corners(p.x0, p.y0, p.w, TD, DESK_Z + 16), ...p.seats.flatMap(s => corners(s.x - 0.35, s.y - 0.3, 0.7, 0.6, SEAT_Z + 14))]
+      for (const [x, y] of pts) if (!rects.some(r => x >= r.x0 - 0.01 && x <= r.x1 + 0.01 && y >= r.y0 - 0.01 && y <= r.y1 + 0.01)) missed++
+    }
+  }
+  assert.equal(missed, 0, `${missed} corners outside every rectangle`)
+})
