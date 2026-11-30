@@ -15767,14 +15767,20 @@ function drawScene(layout2, base, model, frame = 0, opts = null) {
     if (a.name === selected) ring(w.x, w.y, a.state);
     spriteAt(a, w.x, w.y, SEAT_Z, w.facing, void 0, Boolean(model.dim) && a.home !== model.dim.project, "walk", w.step);
   };
-  const flush = (x0 = null, y0 = null) => {
-    for (const w of walkers) if (!walked.has(w) && (x0 == null || w.x + 0.25 <= x0 || w.y + 0.25 <= y0)) {
-      walked.add(w);
-      drawWalker(w);
+  const drawBefore = (w) => {
+    for (const u of walkers) {
+      if (u === w) break;
+      if (!walked.has(u) && Math.abs(u.x - u.y - (w.x - w.y)) * 16 < 24 && w.x + w.y - (u.x + u.y) < 5.5) drawBefore(u);
     }
+    walked.add(w);
+    drawWalker(w);
   };
-  const flushThen = (x0, y0, fn) => {
-    flush(x0, y0);
+  const flush = (box2 = null) => {
+    if (opts?.trace) opts.trace(box2, px.d);
+    for (const w of walkers) if (!walked.has(w) && (box2 == null || (w.x <= box2[0] || w.y <= box2[1]) && !(w.x >= box2[2] || w.y >= box2[3]))) drawBefore(w);
+  };
+  const flushThen = (box2, fn) => {
+    flush(box2);
     fn();
   };
   drawClockHands(px, layout2, model.nowMs);
@@ -15821,7 +15827,7 @@ function drawScene(layout2, base, model, frame = 0, opts = null) {
   box(px, L0 + 2.74, 0.14, 16, 0.32, 0.32, 13, { t: E(hx("#b9e2f7")), l: E(hx("#9fd3f0")), r: E(hx("#86c3e6")) });
   const dim = model.dim || null;
   const dimPods = new Set(dim?.boards || []);
-  for (const p of pods) flushThen(p.x0 - 0.2, p.y0 - 0.8, () => (dimPods.has(p.b.slug) ? ((fn) => {
+  for (const p of pods) flushThen([p.x0 - 0.2, p.y0 - 0.8, p.x0 + p.w + 0.2, p.y0 + TD + 0.8], () => (dimPods.has(p.b.slug) ? ((fn) => {
     const a = podArea(layout2, p);
     washed(px, a.box, a.inFloor, night, fn);
   }) : ((fn) => fn()))(() => {
@@ -15942,11 +15948,20 @@ function drawScene(layout2, base, model, frame = 0, opts = null) {
     };
     const ORDER3 = { console: ["tv", 0, 1, 2], table: [0, 1, "table", 2, 3], bean: ["shelf", 0, 1, 2], arm: ["low", 0, 1, 2], foosball: [0, "fb", 1], coffee: ["bar", 0, 1] };
     for (const b of [...lounge.blocks].sort((p, q) => p.y - q.y || p.x - q.x)) {
-      flush(b.x, b.y);
-      for (const step of ORDER3[b.kind] || []) typeof step === "number" ? place(b.spots[step]) : prop(b, step);
+      for (const step of ORDER3[b.kind] || []) {
+        if (typeof step === "number") {
+          const sp = spotBy.get(b.spots[step]);
+          flush([sp.x - 0.35, sp.y - 0.3, sp.x + 0.35, sp.y + (sp.kind === "arm" || sp.kind === "console" ? 0.45 : 0.3)]);
+          place(sp.id);
+        } else {
+          const f = BLOCKS[b.kind].foot[0];
+          flush([b.x + f.x, b.y + f.y, b.x + f.x + f.w, b.y + f.y + f.d]);
+          prop(b, step);
+        }
+      }
     }
   }
-  flush(L0 + 0.35, 1.4);
+  flush([L0 + 0.35, 1.4, L0 + 3.45, 2.45]);
   box(px, L0 + 0.5, 1.4, 0, 2.8, 0.3, 21, { t: PAL.sofaT, l: PAL.sofa, r: PAL.sofaD });
   box(px, L0 + 0.5, 1.75, 0, 2.8, 0.7, 7, { t: PAL.sofaT, l: PAL.sofa, r: PAL.sofaD });
   box(px, L0 + 0.35, 1.45, 0, 0.18, 1, 11, { t: PAL.sofaT, l: PAL.sofa, r: PAL.sofaD });
@@ -15963,11 +15978,35 @@ function drawScene(layout2, base, model, frame = 0, opts = null) {
     for (const s of sofaSeats) if (s.agent.name === selected) ring(s.x, s.y + 0.6, s.agent.state);
   }
   if (!lounge.seats.length) box(px, L0 + 1.3, 1.6, 7, 0.4, 0.25, 6, shadeFor(PAL.cushion));
-  flush(L0 + 1.1, 3);
+  flush([L0 + 1.1, 3, L0 + 2.7, 3.8]);
   box(px, L0 + 1.1, 3, 0, 1.6, 0.8, 6, { t: PAL.woodT, l: PAL.wood, r: PAL.woodD, hi: mulc(PAL.woodT, 1.15) });
   box(px, L0 + 1.4, 3.2, 6, 0.3, 0.22, 2, shadeFor(hx("#d9644c")));
-  if (lounge.blocks) drawBlocks();
-  else for (const s of lounge.seats.filter((s2) => s2.kind === "arm")) {
+  const yours = () => {
+    flush([layout2.you.x - 0.6, layout2.you.y - 0.35, layout2.you.x + 0.6, layout2.you.y + 1.1]);
+    yourDesk(px, layout2, pendingDecisions(model));
+  };
+  const doorSide = () => {
+    if (has("fire")) extinguisher(px, L0 + 4.5, 0.22);
+    if (!sober) {
+      const mood = decor.mascotMood === "hidden" ? "hide" : decor.mascotMood;
+      if (mood) {
+        flush([L0 + 2.65, 3.2, L0 + 3.45, 4]);
+        mascot(px, L0 + 3.05, lounge.blocks ? 3.6 : 4.15, mood, frame);
+      }
+      if (decor.season === "halloween") {
+        flush([L0 + 3.5, 0.9, L0 + 4.3, 1.7]);
+        pumpkin(px, L0 + 3.9, 1.3);
+      }
+      if (decor.season === "xmas") {
+        flush([L0 + 3.35, 0.75, L0 + 4.35, 1.75]);
+        xmasTree(px, L0 + 3.85, 1.25, frame);
+      }
+    }
+  };
+  if (lounge.blocks) {
+    yours();
+    drawBlocks();
+  } else for (const s of lounge.seats.filter((s2) => s2.kind === "arm")) {
     box(px, s.x - 0.35, s.y - 0.3, 0, 0.7, 0.6, 7, { t: PAL.sofaT, l: PAL.sofa, r: PAL.sofaD });
     if (s.agent.name === selected) ring(s.x, s.y, s.agent.state);
     const hung = art && s.agent.state === "new";
@@ -15975,6 +16014,7 @@ function drawScene(layout2, base, model, frame = 0, opts = null) {
     box(px, s.x - 0.35, s.y + 0.25, 0, 0.7, 0.18, 15, { t: PAL.sofaT, l: PAL.sofa, r: PAL.sofaD });
     if (hung) spriteAt(s.agent, s.x, s.y + 0.3, 9, "back", void 0, washHall(s.agent));
   }
+  flush([0.25, Y - 0.9, 0.85, Y - 0.3]);
   if (sober) plant(px, 0.55, Y - 0.6, true);
   else {
     const st = decor.streak || 0;
@@ -15982,16 +16022,16 @@ function drawScene(layout2, base, model, frame = 0, opts = null) {
     const wilt = st === 0 && decor.lastFailMs != null;
     plant(px, 0.55, Y - 0.6, true, { n: 3 + stage * 2, H: 10 + stage * 5, wilt, flowers: stage >= 4 });
   }
-  yourDesk(px, layout2, pendingDecisions(model));
-  if (has("fire")) extinguisher(px, L0 + 4.5, 0.22);
-  if (!sober) {
-    const mood = decor.mascotMood === "hidden" ? "hide" : decor.mascotMood;
-    if (mood) mascot(px, L0 + 3.05, lounge.blocks ? 3.6 : 4.15, mood, frame);
-    if (decor.season === "halloween") pumpkin(px, L0 + 3.9, 1.3);
-    if (decor.season === "xmas") xmasTree(px, L0 + 3.85, 1.25, frame);
+  if (!lounge.blocks) yours();
+  doorSide();
+  if (art) {
+    for (const f of floorProps(layout2)) {
+      flush(f.kind === "table" ? [f.x - 1, f.y - 0.95, f.x + 1, f.y + 0.95] : [f.x - 0.3, f.y - 0.3, f.x + 0.3, f.y + 0.3]);
+      if (f.kind === "table") meetingTable(px, f.x, f.y);
+      else plant(px, f.x, f.y, true, { n: 8, H: 22 });
+    }
   }
   flush();
-  if (art) for (const f of floorProps(layout2)) f.kind === "table" ? meetingTable(px, f.x, f.y) : plant(px, f.x, f.y, true, { n: 8, H: 22 });
   if (gatewayDown(ops)) powerCut(px, frame, Y);
   return { W: layout2.W, H: layout2.H, d: px.d };
 }
@@ -16019,17 +16059,17 @@ function carryOver(prev, layout2) {
   return { ...prev, bots };
 }
 var RESYNC_MS = 3e4;
-function syncedPrev(agents, layout2, nowMs, night = false) {
+function syncedPrev(agents, layout2, nowMs, night = false, season = null) {
   const origin = Math.floor(nowMs / BLOCK_MS) * BLOCK_MS;
-  return wanderStep(agents, layout2, origin, null, { night: Boolean(night), canonical: true }).prev;
+  return wanderStep(agents, layout2, origin, null, { night: Boolean(night), canonical: true, season }).prev;
 }
-function roomStep(state2, { agents, layout: layout2, nowMs, night = false }) {
-  const sig = geometrySig(layout2);
+function roomStep(state2, { agents, layout: layout2, nowMs, night = false, season = null }) {
+  const sig = geometrySig(layout2, season);
   let prev = state2?.prev || null;
   if (prev && (nowMs - prev.tick > RESYNC_MS || prev.tick > nowMs)) prev = null;
   if (prev && state2.sig !== sig) prev = carryOver(prev, layout2);
-  if (!prev) prev = syncedPrev(agents, layout2, nowMs, night);
-  const res = wanderStep(agents, layout2, nowMs, prev, { night: Boolean(night) });
+  if (!prev) prev = syncedPrev(agents, layout2, nowMs, night, season);
+  const res = wanderStep(agents, layout2, nowMs, prev, { night: Boolean(night), season });
   return { state: { prev: res.prev, sig }, res, eff: withMotion(layout2, res), key: res.key, names: res.walkers.map((w) => w.name).sort().join("|") };
 }
 
@@ -22566,7 +22606,7 @@ function OfficeScene({ office, profiles, nowMs, night, selected, onSelect, onOpe
   const canvasRef = useRef20(null);
   const hudRef = useRef20(null);
   const roomStepInto = useCallback7((cur, r) => {
-    const out = roomStep(r.state, { agents: cur.model.agents, layout: cur.layout, nowMs: Date.now(), night: Boolean(cur.model.night) });
+    const out = roomStep(r.state, { agents: cur.model.agents, layout: cur.layout, nowMs: Date.now(), night: Boolean(cur.model.night), season: cur.model.decor?.season || null });
     r.state = out.state;
     r.eff = out.eff;
     r.res = out.res;
