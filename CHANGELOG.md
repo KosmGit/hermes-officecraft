@@ -21,6 +21,10 @@ and the project uses [Semantic Versioning](https://semver.org/).
   (the model the card sets, else the agent's default; "—" when unknown). No more "imposed by" mark or default line.
 - Campaign chain templates list the cards they will write, each with its own bot menu (the roster in order for
   Phases and Simple chain), and a "Same bot for all" button.
+- Scene: the name label of an island (and the common room's) never covers a desk, a chair, a character or another label. It hangs under
+  the front edge of its rug where the floor is free and otherwise sits on its project's whiteboard at the top of the back wall, whose top
+  bar now wears the colour of the rug. A name too long for the room it finds is cut with an ellipsis (the whole name stays in the tooltip
+  and the accessible name); with no room at all the label folds into its ring.
 
 ## [0.2.0] - 2026-11-25
 
