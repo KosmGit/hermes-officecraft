@@ -14853,18 +14853,23 @@ function solidRects(layout2) {
   for (const h of hulls) {
     const ys = h.map((q) => q[1]);
     for (let y = Math.floor(Math.min(...ys)); y < Math.ceil(Math.max(...ys)); y += 2) {
-      const yc = y + 1;
       let x0 = Infinity;
       let x1 = -Infinity;
-      for (let i = 0, j = h.length - 1; i < h.length; j = i++) {
-        const [xi, yi] = h[i];
-        const [xj, yj] = h[j];
-        if (yi > yc === yj > yc) continue;
-        const x = xi + (yc - yi) * (xj - xi) / (yj - yi);
-        x0 = Math.min(x0, x);
-        x1 = Math.max(x1, x);
+      for (const [xv, yv] of h) if (yv >= y && yv <= y + 2) {
+        x0 = Math.min(x0, xv);
+        x1 = Math.max(x1, xv);
       }
-      if (x1 > x0) out.push({ x0: Math.floor(x0), y0: y, x1: Math.ceil(x1), y1: y + 2, ...h.board !== void 0 ? { board: h.board } : {}, ...h.pod !== void 0 ? { pod: h.pod } : {} });
+      for (const yc of [y, y + 2]) {
+        for (let i = 0, j = h.length - 1; i < h.length; j = i++) {
+          const [xi, yi] = h[i];
+          const [xj, yj] = h[j];
+          if (yi === yj || yc < Math.min(yi, yj) || yc > Math.max(yi, yj)) continue;
+          const x = xi + (yc - yi) * (xj - xi) / (yj - yi);
+          x0 = Math.min(x0, x);
+          x1 = Math.max(x1, x);
+        }
+      }
+      if (x1 >= x0) out.push({ x0: Math.floor(x0), y0: y, x1: Math.max(Math.ceil(x1), Math.floor(x0) + 1), y1: y + 2, ...h.board !== void 0 ? { board: h.board } : {}, ...h.pod !== void 0 ? { pod: h.pod } : {} });
     }
   }
   return out;
@@ -14943,11 +14948,11 @@ function indexOf(rects, cell = 32) {
 }
 function widthsOf(sizes) {
   const out = [];
-  for (const v of sizes) {
+  for (const [g, v] of sizes.entries()) {
     const w = Math.ceil(v.w);
     const min = Math.min(w, Math.ceil(v.min ?? v.w));
-    for (let x = w; x >= min; x -= 4) out.push({ w: x, h: v.h, mode: v.mode || "full", cut: x < w });
-    if (min < w && (w - min) % 4) out.push({ w: min, h: v.h, mode: v.mode || "full", cut: true });
+    for (let x = w; x >= min; x -= 4) out.push({ w: x, h: v.h, mode: v.mode || "full", cut: x < w, g });
+    if (min < w && (w - min) % 4) out.push({ w: min, h: v.h, mode: v.mode || "full", cut: true, g });
   }
   return out;
 }
@@ -14962,9 +14967,9 @@ function placeIsland({ sizes, spots, a, span: span2, drop, solid, soft = [], ins
   const tries = (spots || [{ a, span: span2, drop, kind: "floor" }]).map((sp2, order2) => {
     const [first, last] = sp2.drop || [3, 56];
     const edgeAt = (x) => ({ x, y: sp2.a[1] + (x - sp2.a[0]) * SLOPE });
-    for (const v2 of list) {
+    const fit = (v2) => {
       let best = null;
-      for (let k = 0; k <= sp2.span; k += 4) {
+      for (let k = 0; k <= sp2.span && !(best && best.c <= k * 0.3); k += 4) {
         for (const cx of k ? [sp2.a[0] + k, sp2.a[0] - k] : [sp2.a[0]]) {
           const e2 = edgeAt(cx);
           for (let i = 0; i <= (last - first) / 2; i++) {
@@ -14977,7 +14982,24 @@ function placeIsland({ sizes, spots, a, span: span2, drop, solid, soft = [], ins
           }
         }
       }
-      if (best) return { rect: best.r, edge: best.edge, kind: sp2.kind || "floor", mode: v2.mode, w: v2.w, cut: v2.cut, clear: true, rank: (MODE_RANK[v2.mode] ?? 2) + order2 * 0.5 };
+      return best;
+    };
+    const won = (v2, best) => ({ rect: best.r, edge: best.edge, kind: sp2.kind || "floor", mode: v2.mode, w: v2.w, cut: v2.cut, clear: true, rank: (MODE_RANK[v2.mode] ?? 2) + order2 * 0.5 });
+    for (let s = 0; s < list.length; ) {
+      let e2 = s;
+      while (e2 + 1 < list.length && list[e2 + 1].g === list[s].g) e2++;
+      const full = fit(list[s]);
+      if (full) return won(list[s], full);
+      if (e2 > s && fit(list[e2])) {
+        let [lo, hi] = [s + 1, e2];
+        while (lo < hi) {
+          const mid2 = lo + hi >> 1;
+          if (fit(list[mid2])) hi = mid2;
+          else lo = mid2 + 1;
+        }
+        return won(list[lo], fit(list[lo]));
+      }
+      s = e2 + 1;
     }
     return null;
   }).filter(Boolean);
@@ -22263,7 +22285,7 @@ var SCENE_CSS = `
 .oc-station[data-upstream],.oc-lrow[data-upstream]{z-index:2;outline:2px dashed ${COOL};outline-offset:1px;background:color-mix(in oklab, ${COOL} 14%, transparent)}
 .oc-station[aria-pressed="true"] .oc-chip{border-color:var(--sel)}
 .oc-station[aria-pressed="true"]{box-shadow:0 0 0 2px var(--sel);background:color-mix(in oklab, var(--sel) 12%, transparent)}
-.oc-zone{position:absolute;left:0;top:0;display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 8px;border-radius:8px;font:inherit;font-size:11px;line-height:1;white-space:nowrap;
+.oc-zone{position:absolute;left:0;top:0;box-sizing:border-box;display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 8px;border-radius:8px;font:inherit;font-size:11px;line-height:1;white-space:nowrap;
   background:${CARD2};border:1px solid ${EDGE};color:var(--foreground);box-shadow:${SHADOW};pointer-events:auto}
 .oc-zone b{font-weight:600;flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .oc-mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-variant-numeric:tabular-nums}
