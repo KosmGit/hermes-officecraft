@@ -18601,7 +18601,7 @@ function BodyAsk({ A, card, code }) {
   return /* @__PURE__ */ jsxs6("div", { className: "oc-lm-erow", "data-lm-body-ask": true, children: [
     here && b.phase === "refused" && b.refusal ? /* @__PURE__ */ jsxs6("p", { className: "oc-lm-ref", role: "alert", "data-lm-refusal": b.refusal.code ?? "body", children: [
       /* @__PURE__ */ jsx6(DlgIcon, { id: "alert", size: 16 }),
-      /* @__PURE__ */ jsxs6("span", { children: [
+      /* @__PURE__ */ jsxs6("span", { style: { display: "flex", flexDirection: "column", gap: 2 }, children: [
         t(b.refusal.key),
         /* @__PURE__ */ jsx6("small", { children: [b.refusal.calls ? t("llm.ref.counted", b.refusal.calls) : "", t("llm.body.intact")].filter(Boolean).join(" · ") })
       ] })

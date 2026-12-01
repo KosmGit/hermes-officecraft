@@ -395,7 +395,7 @@ export function BodyAsk({ A, card, code }) {
   return (
     <div className="oc-lm-erow" data-lm-body-ask>
       {here && b.phase === 'refused' && b.refusal ? (
-        <p className="oc-lm-ref" role="alert" data-lm-refusal={b.refusal.code ?? 'body'}><DlgIcon id="alert" size={16} /><span>{t(b.refusal.key)}<small>{[b.refusal.calls ? t('llm.ref.counted', b.refusal.calls) : '', t('llm.body.intact')].filter(Boolean).join(' · ')}</small></span></p>
+        <p className="oc-lm-ref" role="alert" data-lm-refusal={b.refusal.code ?? 'body'}><DlgIcon id="alert" size={16} /><span style={{ display: "flex", flexDirection: "column", gap: 2 }}>{t(b.refusal.key)}<small>{[b.refusal.calls ? t('llm.ref.counted', b.refusal.calls) : '', t('llm.body.intact')].filter(Boolean).join(' · ')}</small></span></p>
       ) : null}
       {here && b.phase === 'wait' ? (
         <span className="oc-lm-wait" role="status"><span className="oc-lm-prog" aria-hidden="true"><i /></span>
