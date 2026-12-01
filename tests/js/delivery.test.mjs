@@ -77,6 +77,8 @@ test('a missing plugin.yaml key, a bad version or a bad requires_hermes is refus
   assert.ok(broken(r => { r.yaml = r.yaml.replace(/^author:.*\n/m, '') }).some(p => /`author` is missing/.test(p)))
   assert.ok(broken(r => { r.yaml = r.yaml.replace(/^version:.*$/m, 'version: 0.1') }).some(p => /not x\.y\.z/.test(p)))
   assert.ok(broken(r => { r.yaml = r.yaml.replace(/^requires_hermes:.*$/m, 'requires_hermes: latest') }).some(p => /requires_hermes/.test(p)))
+  assert.ok(broken(r => { r.yaml = r.yaml.replace(/^requires_hermes:.*$/m, 'requires_hermes: ">=0.23.0,<latest"') }).some(p => /requires_hermes/.test(p)))
+  assert.ok(broken(r => { r.yaml = r.yaml.replace(/^requires_hermes:.*$/m, 'requires_hermes: ">=0.23.0"') }).every(p => !/requires_hermes/.test(p)))
   assert.ok(broken(r => { r.yaml += 'oops this is not yaml\n' }).some(p => /not `key: value`/.test(p)))
 })
 

@@ -44,7 +44,7 @@ export function deliveryProblems(repo) {
   if (y.__unparsed) bad.push(`plugin.yaml: lines that are not \`key: value\` or list items: ${JSON.stringify(y.__unparsed)}`)
   if (y.version && !/^\d+\.\d+\.\d+$/.test(y.version)) bad.push(`plugin.yaml: version \`${y.version}\` is not x.y.z`)
   if (y.manifest_version && y.manifest_version !== '1') bad.push(`plugin.yaml: manifest_version \`${y.manifest_version}\` (this checker knows 1)`)
-  if (y.requires_hermes && !/^>=\d+\.\d+\.\d+$/.test(y.requires_hermes)) bad.push(`plugin.yaml: requires_hermes \`${y.requires_hermes}\` is not \`>=x.y.z\``)
+  if (y.requires_hermes && !/^>=\d+\.\d+\.\d+(,<\d+\.\d+\.\d+)?$/.test(y.requires_hermes)) bad.push(`plugin.yaml: requires_hermes \`${y.requires_hermes}\` is not \`>=x.y.z\` or \`>=x.y.z,<x.y.z\``)
   if (y.kind && y.kind !== 'standalone') bad.push(`plugin.yaml: kind \`${y.kind}\` (Officecraft is standalone)`)
   for (const key of ['provides_tools', 'provides_hooks', 'provides_middleware', 'requires_env']) {
     if (y[key] !== undefined && !Array.isArray(y[key])) bad.push(`plugin.yaml: \`${key}\` is not a list`)
