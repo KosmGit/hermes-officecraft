@@ -35,14 +35,14 @@ test('the same bytes through the reused buffer (the page\'s call), whatever was 
   assert.equal(la.W * la.H, lb.W * lb.H)
 })
 
-test('reuse: the buffer is the layout\'s own, the same one frame after frame; another layout has its own; the plain call never shares', () => {
+test('reuse: one buffer per scene size, the same one frame after frame whatever the layout; the plain call never shares', () => {
   const m = modelOf(scenes().small, false)
   const layout = layoutScene(m)
   const base = buildBase(layout, m)
   const first = drawScene(layout, base, m, 0, { reuse: true })
   assert.equal(drawScene(layout, base, m, 1, { reuse: true }).d, first.d)
-  const other = layoutScene(m)
-  assert.notEqual(drawScene(other, buildBase(other, m), m, 0, { reuse: true }).d, first.d)
+  const other = layoutScene(m)   // made again, the same size: the same buffer (the room's walks make a new layout at every start and end of a walk)
+  assert.equal(drawScene(other, buildBase(other, m), m, 0, { reuse: true }).d, first.d)
   const a = drawScene(layout, base, m, 0)
   const b = drawScene(layout, base, m, 0)
   assert.notEqual(a.d, b.d, 'a caller that keeps the frame (tests, postcard) owns it')

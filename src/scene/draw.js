@@ -1,5 +1,5 @@
 /* Dynamic layer: furniture and characters in painter's order, on top of the baked base. */
-import { agentSprite, GREY_STATES } from './agent.js'
+import { agentSpriteKept, GREY_STATES } from './agent.js'
 import { drawClockHands } from './clock.js'
 import { E, hslc, hx, mulc } from './color.js'
 import { CHAIR_PULL, DESK_Z, SEAT_Z, TD } from './constants.js'
@@ -102,13 +102,24 @@ export function podArea(layout, p) {
 /** Selection square of an agent at rest (no halo): a light neutral, readable on the floor by day and by night. */
 const RING_REST = [226, 230, 238]
 
-/** The frame buffer of each layout, for the callers that paint frame after frame (`opts.reuse`). */
-const FRAME_BUFFERS = new WeakMap()
+/** The frame buffers of the callers that paint frame after frame (`opts.reuse`): one per scene size (W x H), the last few sizes kept. A layout is made
+ *  again at every walk of the common room, a size almost never changes: a buffer per layout would be a new 0.8 MB every few seconds. */
+const FRAME_BUFFERS = new Map()
+const FRAME_BUFFERS_KEPT = 3
+function frameBuffer(w, h) {
+  const k = `${w}x${h}`
+  const have = FRAME_BUFFERS.get(k)
+  if (have) { FRAME_BUFFERS.delete(k); FRAME_BUFFERS.set(k, have); return have }   // the most recently used goes last
+  const d = new Uint8ClampedArray(w * h * 4)
+  FRAME_BUFFERS.set(k, d)
+  while (FRAME_BUFFERS.size > FRAME_BUFFERS_KEPT) FRAME_BUFFERS.delete(FRAME_BUFFERS.keys().next().value)
+  return d
+}
 
 /**
- * One frame of the room: { W, H, d } (RGBA). `d` is a new buffer, owned by the caller. A caller that paints the same layout again and again and
- * uses each frame before the next one (the page's animation) passes `{ reuse: true }`: the frame is then drawn into the buffer of that layout,
- * the same one every time (a 756 KB buffer per frame at 12 bots is ~10 GB an hour for the collector). Such a caller must copy `d` to keep it.
+ * One frame of the room: { W, H, d } (RGBA). `d` is a new buffer, owned by the caller. A caller that paints a scene again and again and
+ * uses each frame before the next one (the page's animation) passes `{ reuse: true }`: the frame is then drawn into the buffer of that scene size,
+ * the same one every time, whatever layout it is (a 756 KB buffer per frame at 12 bots is ~10 GB an hour for the collector). Such a caller must copy `d` to keep it.
  */
 export function drawScene(layout, base, model, frame = 0, opts = null) {
   const { pods, lounge, X, Y } = layout
@@ -121,8 +132,7 @@ export function drawScene(layout, base, model, frame = 0, opts = null) {
   const ops = model.ops
   const selected = model.selected
   const accent = model.accent
-  const px = new Px(layout.W, layout.H, layout.origin.ox, layout.origin.oy, opts?.reuse ? FRAME_BUFFERS.get(layout) : null)
-  if (opts?.reuse) FRAME_BUFFERS.set(layout, px.d)
+  const px = new Px(layout.W, layout.H, layout.origin.ox, layout.origin.oy, opts?.reuse ? frameBuffer(layout.W, layout.H) : null)
   px.d.set(base.d)
   px.L = base.L
   const P = (x, y, z) => px.P(x, y, z)
@@ -137,11 +147,13 @@ export function drawScene(layout, base, model, frame = 0, opts = null) {
     const pts = [P(x - 0.42, y - 0.42), P(x + 0.42, y - 0.42), P(x + 0.42, y + 0.42), P(x - 0.42, y + 0.42)]
     for (let i = 0; i < 4; i++) px.line(pts[i], pts[(i + 1) % 4], c)
   }
+  let lastSprite = null   // the sprite the last spriteAt put down: drawWalker keeps its pixels (see `shown`)
   const spriteAt = (a, x, y, z, facing, kind, wash = false, pose = null, step = 0) => {
     const [ax, ay] = P(x, y, z)
-    const spr = agentSprite(a, facing, frame, kind, pose && sprOpt ? { ...sprOpt, pose, step } : sprOpt)
+    const spr = agentSpriteKept(a, facing, frame, kind, pose && sprOpt ? { ...sprOpt, pose, step } : sprOpt)
     const X0 = Math.round(ax)
     const Y0 = Math.round(ay)
+    lastSprite = { spr, X0, Y0 }
     // at night, who sits before a lit screen has its light on the face and the chest (front row: the screen is between it and us)
     const lit = art && night && facing === 'front' && !kind ? screenLight(a.state) : null
     const put = () => {
@@ -167,9 +179,12 @@ export function drawScene(layout, base, model, frame = 0, opts = null) {
       if (a.name === selected) ring(w.x, w.y, a.state)
       spriteAt(a, w.x, w.y, SEAT_Z, w.facing, undefined, Boolean(model.dim) && a.home !== model.dim.project, 'walk', w.step)
     }
-    if (!washing) { go(); return }
-    const [fx, fy] = P(w.x, w.y, 0)
-    washApart(px, washing, { x0: fx - 32, y0: fy - 64, x1: fx + 32, y1: fy + 18 }, go)
+    if (!washing) go()
+    else {
+      const [fx, fy] = P(w.x, w.y, 0)
+      washApart(px, washing, { x0: fx - 32, y0: fy - 64, x1: fx + 32, y1: fy + 18 }, go)
+    }
+    if (lastSprite) shownOf(w, lastSprite)
   }
   // `box` = [x0, y0, x1, y1], what is about to be drawn, in tiles. The foot of a walker is behind a box when it lies at smaller x or y than the box's near
   // corner and is not also past its far side on the other axis (then the two do not overlap on the screen): a walker that is not behind it is drawn after it.
@@ -182,9 +197,54 @@ export function drawScene(layout, base, model, frame = 0, opts = null) {
     walked.add(w)
     drawWalker(w)
   }
+  // A walker is drawn before the first piece that stands in front of it, and the pieces of the room come in a fixed order, not in depth order: a piece that
+  // comes later and stands behind it (the walker is in front of that piece) may be drawn over its pixels where the two overlap on the screen, by a pixel or
+  // three (a piece paints a little past its footprint: a rim, a shadow). The pixels of each walker's sprite are kept as they were drawn; the piece behind
+  // it that comes next gives back what it changed of them, and only that (a pixel that a piece in front had covered stays covered).
+  const shown = []   // { w, idx: the pixels of the sprite, rgb: what they were, cx: its column on the screen, was }: the walkers drawn so far
+  const shownOf = (w, { spr, X0, Y0 }) => {
+    const idx = []
+    for (const k of spr.m.keys()) {
+      const x = X0 + (k & 511) - 256
+      const y = Y0 + (k >> 9) - 128
+      if (x >= 0 && y >= 0 && x < px.w && y < px.h) idx.push(y * px.w + x)
+    }
+    const rgb = new Uint8ClampedArray(idx.length * 4)
+    for (let i = 0; i < idx.length; i++) for (let c = 0; c < 4; c++) rgb[i * 4 + c] = px.d[idx[i] * 4 + c]
+    shown.push({ w, idx: Int32Array.from(idx), rgb, cx: px.ox + (w.x - w.y) * 16, was: null })
+  }
+  const sameAs = (e, i) => {
+    const j = e.idx[i] * 4
+    return px.d[j] === e.rgb[i * 4] && px.d[j + 1] === e.rgb[i * 4 + 1] && px.d[j + 2] === e.rgb[i * 4 + 2] && px.d[j + 3] === e.rgb[i * 4 + 3]
+  }
+  // before a piece: the walkers in front of it that it comes near on the screen, with the pixels that are still theirs
+  const watch = box => {
+    for (const e of shown) {
+      const { w } = e
+      if (!(w.x >= box[2] || w.y >= box[3])) continue   // not in front of this piece: it is meant to hide it
+      if (e.cx + 20 < px.ox + (box[0] - box[3]) * 16 - 20 || e.cx - 20 > px.ox + (box[2] - box[1]) * 16 + 20) continue   // far from it on the screen (the sprite, its glow; the piece and what it paints past its footprint)
+      const mine = new Uint8Array(e.idx.length)
+      for (let i = 0; i < mine.length; i++) mine[i] = sameAs(e, i) ? 1 : 0
+      e.was = mine
+    }
+  }
+  // after a piece: what it changed of those pixels is the walker's again
+  const restore = () => {
+    for (const e of shown) {
+      if (!e.was) continue
+      for (let i = 0; i < e.was.length; i++) {
+        if (!e.was[i] || sameAs(e, i)) continue
+        const j = e.idx[i] * 4
+        for (let c = 0; c < 4; c++) px.d[j + c] = e.rgb[i * 4 + c]
+      }
+      e.was = null
+    }
+  }
   const flush = (box = null) => {
+    restore()   // the piece drawn since the last call
     if (opts?.trace) opts.trace(box, px.d)   // a test reads the frame between two pieces
     for (const w of walkers) if (!walked.has(w) && (box == null || ((w.x <= box[0] || w.y <= box[1]) && !(w.x >= box[2] || w.y >= box[3])))) drawBefore(w)
+    if (box) watch(box)
   }
   const flushThen = (box, fn) => { flush(box); fn() }
   // the clock hands: per frame, over the baked face, so the base never depends on the minute

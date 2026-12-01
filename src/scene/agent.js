@@ -11,7 +11,7 @@ import { SEAT_Z } from './constants.js'
 import { Lay, Spr } from './raster.js'
 import { PAL, lookOf } from './palette.js'
 import { SLEEP_POSES, STANDING, armsOf, blanket, headOf } from './poses.js'
-import { headGear, outfitOf, torsoExtras } from './wardrobe.js'
+import { headGear, outfitOf, roleOf, torsoExtras } from './wardrobe.js'
 
 /** States drawn desaturated (nothing live to show). */
 export const GREY_STATES = new Set(['new', 'stale', 'unknown'])
@@ -226,6 +226,48 @@ export function agentSprite(a, facing, frame, seatKind, opt = {}) {
   }
   return s
 }
+// ---------- the sprites kept ----------
+// A sprite is a pure function of the agent's name, state, sleepiness and role, the side it faces, the kind of seat, the options and the image of the
+// animation, and the animation repeats: the page asked for the same few hundred sprites again at every image. They are kept, in a bounded table.
+
+const gcd = (a, b) => (b ? gcd(b, a % b) : a)
+const lcm = (a, b) => (a * b) / gcd(a, b)
+
+/** After how many images the sprite of a state (with or without a pose) is the same again: the frame counters of agentSprite and src/scene/poses.js
+ *  are all `frame % n` with n among 2, 3, 4, 6, 12 (poses) and 14 (the blink of who is active), 4 for who works or waits. */
+function framePeriod(st, pose) {
+  let n = 1
+  if (st === 'working' || st === 'waiting') n = 4
+  else if (st === 'active') n = 14
+  if (pose) n = lcm(n, 12)
+  return n
+}
+
+const KEPT = new Map()
+/** The most sprites kept (a sprite is ~700 cells and a table of its glow: about 30 KB). A scene of 40 bots needs a few hundred. */
+export const KEPT_SPRITES_MAX = 768
+
+/** How many sprites are kept now. */
+export const keptSprites = () => KEPT.size
+
+/**
+ * `agentSprite`, kept: the same cells for the same arguments, built once. The sprite returned is shared: whoever has it must not add to it (draw it,
+ * read its cells, take its glow).
+ */
+export function agentSpriteKept(a, facing, frame, seatKind, opt = {}) {
+  const art = !!opt.art
+  const st = a.state
+  const pose = art && st !== 'new' && opt.pose && (opt.pose === 'walk' || st === 'idle' || st === 'queued') ? opt.pose : null
+  const phase = ((frame % 84) + 84) % 84 % framePeriod(st, pose)
+  const key = `${a.name}|${st}|${a.sleepy ? 1 : 0}|${roleOf(a).role || ''}|${facing}|${seatKind || ''}|${art ? 1 : 0}|${opt.marker === false ? 0 : 1}|${pose || ''}|${pose ? opt.step || 0 : 0}|${phase}`
+  const have = KEPT.get(key)
+  if (have) { KEPT.delete(key); KEPT.set(key, have); return have }   // the most recently used goes last
+  const spr = agentSprite(a, facing, frame, seatKind, opt)
+  KEPT.set(key, spr)
+  while (KEPT.size > KEPT_SPRITES_MAX) KEPT.delete(KEPT.keys().next().value)
+  return spr
+}
+
 /** The jacket an agent that never had a session left on its chair, in its outfit's colours (no head: the seat is empty). */
 function jacket(O, facing) {
   const sh = O.body

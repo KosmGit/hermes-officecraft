@@ -3,9 +3,10 @@
 
    roomStep(state, input) -> { state, res, eff, key, names }
      state   what the last call returned (`.state`), or null: nothing is known yet (the first image, a page that was hidden, motion that was off)
-     input   { agents, layout, nowMs, night, season }   agents: the scene's agents; layout: layoutScene(model); season: the decor's season (its piece stands in the room, nobody walks through it)
+     input   { agents, layout, nowMs, night, season, budgetMs, clock }   agents: the scene's agents; layout: layoutScene(model); season: the decor's season (its piece stands in the room, nobody walks through it)
      res     the planner's answer (wander.js wanderStep)      eff   the layout as the room stands now (wander.js withMotion)
      key     changes when somebody starts or ends a walk, changes place or changes activity    names   the walkers, 'a|b', sorted
+     late    true while a long replay is still on (input.budgetMs): the room is a past instant of the true room and the next call goes on from it; false = the room of nowMs
 
    THE LAYOUT IS BUILT AGAIN OFTEN. It is a new object every minute (the clock is in the scene's facts) and each time a fact changes, though nearly
    always with the same geometry. The planner's memory (`state.prev`) must outlive it: a walk in flight goes on, a bot that sits stays seated.
@@ -50,12 +51,18 @@ export function syncedPrev(agents, layout, nowMs, night = false, season = null) 
 }
 
 /** `season`: the season's object that stands in the room (the tree, the pumpkin: model.decor.season), which nobody walks through; null = none. */
-export function roomStep(state, { agents, layout, nowMs, night = false, season = null }) {
+export function roomStep(state, { agents, layout, nowMs, night = false, season = null, budgetMs = Infinity, clock = defaultClock }) {
   const sig = geometrySig(layout, season)
   let prev = state?.prev || null
-  if (prev && (nowMs - prev.tick > RESYNC_MS || prev.tick > nowMs)) prev = null
+  // a replay that was cut short (`late`) goes on from where it stopped, however far that is behind: it is the memory of this very replay
+  if (prev && !(state.late && prev.tick <= nowMs && nowMs - prev.tick <= BLOCK_MS * 2) && (nowMs - prev.tick > RESYNC_MS || prev.tick > nowMs)) prev = null
   if (prev && state.sig !== sig) prev = carryOver(prev, layout)
   if (!prev) prev = syncedPrev(agents, layout, nowMs, night, season)
-  const res = wanderStep(agents, layout, nowMs, prev, { night: Boolean(night), season })
-  return { state: { prev: res.prev, sig }, res, eff: withMotion(layout, res), key: res.key, names: res.walkers.map(w => w.name).sort().join('|') }
+  // a replay of many steps is shared between calls when the caller gives a budget: each call ends at the first step past it
+  const opt = { night: Boolean(night), season }
+  if (budgetMs !== Infinity) { opt.until = clock() + budgetMs; opt.clock = clock }
+  const res = wanderStep(agents, layout, nowMs, prev, opt)
+  return { state: { prev: res.prev, sig, late: Boolean(res.late) }, res, eff: withMotion(layout, res), key: res.key, names: res.walkers.map(w => w.name).sort().join('|'), late: Boolean(res.late) }
 }
+
+const defaultClock = () => (typeof performance !== 'undefined' ? performance.now() : Date.now())

@@ -192,6 +192,9 @@ function ListDot({ slug }) {
  * Props: { office, profiles, nowMs, night, selected, onSelect, onOpen,
  *          badges (core/panel badgesOf), motion ('auto'|'reduced'), readMs (when /live was read) }.
  */
+/** What one look at the common room may spend on replaying the time the page was away (ms); the rest of the replay waits for the next look. */
+const ROOM_BUDGET_MS = 16
+
 export function OfficeScene({ office, profiles, nowMs, night, selected, onSelect, onOpen, badges = [], motion = 'auto', readMs = null, decor = null, grades = null, exportRef = null, seating = null, thoughts = null, project: filter = null, onProject = null, onFit = null, listNote = null }) {
   const t = useT()
   const thoughtId = useId()   // the hidden text of an agent's thought, reached by aria-describedby
@@ -201,8 +204,9 @@ export function OfficeScene({ office, profiles, nowMs, night, selected, onSelect
   const hudRef = useRef(null)
   // one step of the common room (src/scene/room.js) into `r`: its memory (it outlives the layout, which is rebuilt every minute), the layout it makes, the key of where everybody stands, the names of the walkers
   const roomStepInto = useCallback((cur, r) => {
-    const out = roomStep(r.state, { agents: cur.model.agents, layout: cur.layout, nowMs: Date.now(), night: Boolean(cur.model.night), season: cur.model.decor?.season || null })
+    const out = roomStep(r.state, { agents: cur.model.agents, layout: cur.layout, nowMs: Date.now(), night: Boolean(cur.model.night), season: cur.model.decor?.season || null, budgetMs: ROOM_BUDGET_MS })
     r.state = out.state
+    r.late = out.late
     r.eff = out.eff
     r.res = out.res
     r.layout = cur.layout
@@ -344,18 +348,22 @@ export function OfficeScene({ office, profiles, nowMs, night, selected, onSelect
   // someone walks: the images follow at the ticker's pace; nobody walks: one look a second at the planner (a turn comes up, a pose changes), a repaint only then
   useEffect(() => {
     if (!roaming) { setWalkers(''); return undefined }
+    let again = 0
     const look = () => {
+      again = 0
       if (document.hidden) return
       const r = roamRef.current
       const was = r.key
+      const wasLate = Boolean(r.late)
       roomStepInto(live.current, r)
       const now = r.names
       setWalkers(prev => (prev === now ? prev : now))
-      if (!now && r.key !== was) paint(frameRef.current)
+      if (!now && (r.key !== was || wasLate !== Boolean(r.late))) paint(frameRef.current)
+      if (r.late) again = setTimeout(look, 16)   // a long replay (the page is back): the next share of it at once, not in a second
     }
     look()
     const id = setInterval(look, 1000)
-    return () => clearInterval(id)
+    return () => { clearInterval(id); clearTimeout(again) }
   }, [roaming, layout, model, paint])
 
   // motion only when a fact needs it (never hidden, never reduced motion); one local timer, cleared on every exit

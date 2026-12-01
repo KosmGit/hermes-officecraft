@@ -193,22 +193,34 @@ export class Lay {
 }
 
 export class Spr {
-  constructor() { this.m = new Map() }
+  constructor() { this.m = new Map(); this.rings = null }
 
   add(l, outline = PAL.outline) {
+    this.rings = null   // the glow below is worked out from the cells: a sprite that gets more cells has another one
     for (const [k, c] of l.m) this.m.set(k, c)
     if (outline) for (const k of l.m.keys()) for (const dk of [1, -1, 512, -512]) { const n = k + dk; if (!l.m.has(n)) this.m.set(n, outline) }
     return this
   }
 
-  /** 2-px glow around the silhouette, drawn before the sprite. */
-  aura(px, ax, ay, c, strong) {
+  /** The two rings of the glow as [dx, dy] pairs: [outer, inner]. Worked out once: the cells of a sprite do not change once it is built, and the glow is asked for at every image. */
+  glowRings() {
+    if (this.rings) return this.rings
     const ring1 = new Set()
     const ring2 = new Set()
     for (const k of this.m.keys()) for (const dk of [1, -1, 512, -512, 513, 511, -511, -513]) { const n = k + dk; if (!this.m.has(n)) ring1.add(n) }
     for (const k of ring1) for (const dk of [1, -1, 512, -512]) { const n = k + dk; if (!this.m.has(n) && !ring1.has(n)) ring2.add(n) }
-    for (const k of ring2) px.mix(ax + (k & 511) - 256, ay + (k >> 9) - 128, c, strong ? 0.45 : 0.3)
-    for (const k of ring1) px.mix(ax + (k & 511) - 256, ay + (k >> 9) - 128, c, strong ? 0.95 : 0.75)
+    const cells = set => { const out = new Int32Array(set.size * 2); let i = 0; for (const k of set) { out[i++] = (k & 511) - 256; out[i++] = (k >> 9) - 128 } return out }
+    this.rings = [cells(ring2), cells(ring1)]
+    return this.rings
+  }
+
+  /** 2-px glow around the silhouette, drawn before the sprite. */
+  aura(px, ax, ay, c, strong) {
+    const [outer, inner] = this.glowRings()
+    const a2 = strong ? 0.45 : 0.3
+    const a1 = strong ? 0.95 : 0.75
+    for (let i = 0; i < outer.length; i += 2) px.mix(ax + outer[i], ay + outer[i + 1], c, a2)
+    for (let i = 0; i < inner.length; i += 2) px.mix(ax + inner[i], ay + inner[i + 1], c, a1)
   }
 
   /** `glow`: { c, a, y0, y1 }, a screen's light on the sprite's lit cells between two heights (the face and chest of who sits before it). */

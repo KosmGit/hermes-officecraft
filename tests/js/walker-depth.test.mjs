@@ -55,6 +55,8 @@ clean('3 projects, 15 bots, by day, with the pumpkin', sceneOf(3, 15, { season: 
 clean('6 projects, 15 bots, by night', sceneOf(6, 15, { night: true }), { seconds: 100 })
 clean('8 projects, 30 bots, by day', sceneOf(8, 30), { seconds: 40, from: 105 })
 clean('6 projects, 30 bots, by night, with the tree', sceneOf(6, 30, { night: true, season: 'xmas' }), { seconds: 40, from: 210 })
+clean('1 project, 40 bots, by day (one island: the pieces of the room come in a long row)', sceneOf(1, 40), { dt: 250, seconds: 30, from: 90 })
+clean('1 project, 40 bots, by night', sceneOf(1, 40, { night: true }), { dt: 250, seconds: 30, from: 90 })
 clean('3 projects, 15 bots: some go to their desks and others come back', sceneOf(3, 15), { seconds: 90, then: { at: 15, scene: sceneOf(3, 15, { states: flipped }) } })
 clean('2 projects, 7 bots: some go to their desks and others come back, by night', sceneOf(2, 7, { night: true }), { seconds: 90, then: { at: 15, scene: sceneOf(2, 7, { night: true, states: flipped }) } })
 

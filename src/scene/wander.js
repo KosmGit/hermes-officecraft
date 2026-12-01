@@ -18,7 +18,9 @@
    wanderStep(agents, layout, nowMs, prev, opt) -> { bots, walkers, prev, key }
      agents   the scene's agents (name, state)               layout  layoutScene(model)
      prev     what the last call returned (`.prev`), or null: a bot appears on its place, it does not walk to it
-     opt      { night, still, season, canonical }   still: nobody moves (replay, reduced motion, sober mode); canonical: the start of a block, nobody has left yet
+     opt      { night, still, season, canonical, until, clock }   still: nobody moves (replay, reduced motion, sober mode); canonical: the start of a block, nobody has left yet;
+              until / clock: a long replay (a page that comes back) stops at the first step after which clock() has reached `until`; the answer has late: true
+              and is the room of the last step taken (prev.tick), not yet of `nowMs`: the next call goes on from there
      bots     Map name -> where the bot is: { name, at: 'lounge' | 'desk', spot, x, y, z, facing, seat, pose, sleeping, walking, step }
      walkers  the bots that walk now (the subset of `bots` with walking = true), in name order
      key      a string that changes when a bot starts or ends a walk or changes place or activity (the page re-places its labels then)
@@ -763,19 +765,25 @@ export function wanderStep(agents, layout, nowMs, prev, opt = {}) {
   const night = Boolean(opt.night)
   const lounge = layout.lounge
   const tick = Math.floor(nowMs / TICK_MS) * TICK_MS
-  if (!lounge.blocks || !(lounge.spots || []).length) return { bots: new Map(), walkers: [], prev: { bots: new Map(), tick }, key: '' }
+  if (!lounge.blocks || !(lounge.spots || []).length) return { bots: new Map(), walkers: [], prev: { bots: new Map(), tick }, key: '', late: false }
   const ctx = contextOf(agents, layout, opt.season || null)
   let state
   let last = tick
+  let late = false
   if (opt.still || !prev) state = placeAll(ctx, tick, night, { still: Boolean(opt.still), canonical: Boolean(opt.canonical) })
   else {
     state = prev.bots
     last = Math.max(prev.tick, tick - 3600_000)   // an hour of steps at most: an older memory is of no use
-    for (let k = last + TICK_MS; k <= tick; k += TICK_MS) state = advance(ctx, state, k, night)
-    last = Math.max(prev.tick, tick)
+    let reached = last
+    for (let k = last + TICK_MS; k <= tick; k += TICK_MS) {
+      state = advance(ctx, state, k, night)
+      reached = k
+      if (k < tick && opt.clock && opt.until != null && opt.clock() >= opt.until) { late = true; break }   // the rest of the replay is for the next call
+    }
+    last = late ? reached : Math.max(prev.tick, tick)
   }
-  const out = present(ctx, state, nowMs, night)
-  return { bots: out.bots, walkers: out.walkers, prev: { bots: state, tick: last }, key: out.key }
+  const out = present(ctx, state, late ? last : nowMs, night)
+  return { bots: out.bots, walkers: out.walkers, prev: { bots: state, tick: last }, key: out.key, late }
 }
 
 /** What a bot does when it settles on a place. A bot that does not move about does nothing in particular. */
