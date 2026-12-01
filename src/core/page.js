@@ -10,6 +10,7 @@ import { gameShown } from './game.js'
 import { toPartial } from './history.js'
 import { fitScale } from '../scene/fit.js'
 import { NARROW_AT } from './tabs.js'
+import { escapeCloses } from '../ui/dialogKeys.js'
 
 /** At or below 700 px of pane (the pane the plugin gets, not the window) the page shows ONE view at a time (office, decisions, projects, journal) and a bar of four at the bottom; wider, the panel sits beside the office. */
 export const DRAWER_BELOW = NARROW_AT + 1
@@ -36,7 +37,7 @@ export const panelCloseEffects = ({ narrow }) => ({ closeDrawer: Boolean(narrow)
  * input-method composition, comes with a modifier, or was already handled by a field (`defaultPrevented`) is not a close. `e` = the key event.
  */
 export const drawerKeyCloses = ({ narrow, drawerOpen }, e) =>
-  Boolean(e) && e.key === 'Escape' && !e.ctrlKey && !e.altKey && !e.metaKey && !e.isComposing && !e.defaultPrevented && Boolean(narrow) && Boolean(drawerOpen)
+  escapeCloses(e) && !e.defaultPrevented && Boolean(narrow) && Boolean(drawerOpen)
 
 /* ---------- the panel yields to the office ---------- */
 

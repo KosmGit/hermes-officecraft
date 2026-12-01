@@ -11758,6 +11758,9 @@ function tabForKey(list, current, key) {
 }
 var barOf = (view) => view === "agent" ? "office" : view;
 
+// src/ui/dialogKeys.js
+var escapeCloses = (e) => Boolean(e) && e.key === "Escape" && !e.ctrlKey && !e.altKey && !e.metaKey && !e.isComposing;
+
 // src/core/page.js
 var DRAWER_BELOW = NARROW_AT + 1;
 var soberOf = (gameOn, history, office) => !gameShown(gameOn, history ?? null, office);
@@ -11768,7 +11771,7 @@ function bodyOf({ isLoading, isError, hasData, deskCount }) {
   return "office";
 }
 var panelCloseEffects = ({ narrow }) => ({ closeDrawer: Boolean(narrow), foldPanel: !narrow, focusToggle: true });
-var drawerKeyCloses = ({ narrow, drawerOpen }, e) => Boolean(e) && e.key === "Escape" && !e.ctrlKey && !e.altKey && !e.metaKey && !e.isComposing && !e.defaultPrevented && Boolean(narrow) && Boolean(drawerOpen);
+var drawerKeyCloses = ({ narrow, drawerOpen }, e) => escapeCloses(e) && !e.defaultPrevented && Boolean(narrow) && Boolean(drawerOpen);
 var PANEL_MEDIUM_AT = 1320;
 var PANEL_WIDE_AT = 1500;
 var panelWidthOf = (paneW) => paneW <= PANEL_MEDIUM_AT ? 328 : paneW >= PANEL_WIDE_AT ? 400 : 360;
@@ -12545,6 +12548,14 @@ function useOrders(ctx, { audit: auditOn = false, replay = false } = {}) {
   const act = useCallback((type) => dispatch({ type, now: Date.now() }), []);
   const setText = useCallback((text3) => dispatch({ type: "text", text: text3 }), []);
   return { state: state2, request, requestApproval, requestRecruit, requestRevise, requestGuard, requestCampaign, act, setText, dispatch };
+}
+
+// src/core/reviseDraft.js
+function reviseDraftToForget(outcome, pending) {
+  if (!outcome || outcome.verb !== "revise" || outcome.cancelled) return null;
+  if (!pending || typeof pending.id !== "string" || !pending.id) return null;
+  if (pending.target !== outcome.code) return null;
+  return pending.id;
 }
 
 // src/data/thoughts.js
@@ -17249,9 +17260,6 @@ function Dlg({
   );
 }
 
-// src/ui/dialogKeys.js
-var escapeCloses = (e) => Boolean(e) && e.key === "Escape" && !e.ctrlKey && !e.altKey && !e.metaKey && !e.isComposing;
-
 // src/ui/DecorDialog.jsx
 import { Fragment as Fragment2, jsx as jsx5, jsxs as jsxs5 } from "react/jsx-runtime";
 var EXAMPLES = ["ex1", "ex2", "ex3"];
@@ -21029,7 +21037,6 @@ function DescriptionRow({ agent, description, cut: cut4 = false, isDefault, orde
   const outcome = orders?.state?.outcome;
   useEffect13(() => {
     if (outcome?.verb === "revise" && outcome.code === name && !outcome.cancelled && phase === "review") {
-      actions.forgetDraft("revise", rev.id);
       setPhase("idle");
       setRev(null);
       setAfter("");
@@ -27777,6 +27784,12 @@ function OfficePage({ ctx }) {
   const llmQuery = useLlm({ enabled: reads.includes("llm"), poll: !replayOn });
   const served = journalServed(health.data);
   const orders = useOrders(ctx, { audit: served, replay: replayOn });
+  const draftClient = useQueryClient6();
+  const outcome = orders.state.outcome;
+  useEffect29(() => {
+    const id = reviseDraftToForget(outcome, llmQuery.data?.pending?.revise);
+    if (id) forgetDraft("revise", id, draftClient);
+  }, [outcome]);
   const writes = useMemo17(() => offeredWrites(health.data), [health.data]);
   const approvals = useApprovals();
   const orderJournal = useOrderJournal(ctx, served, livePollMs(replayOn, JOURNAL_POLL_MS));

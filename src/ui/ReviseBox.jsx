@@ -39,7 +39,7 @@ export function DescriptionRow({ agent, description, cut = false, isDefault, ord
 
   // the order has left and was done (not cancelled): the draft goes with it; cancelled: it is still there for another try
   useEffect(() => {
-    if (outcome?.verb === 'revise' && outcome.code === name && !outcome.cancelled && phase === 'review') { actions.forgetDraft('revise', rev.id); setPhase('idle'); setRev(null); setAfter('') }
+    if (outcome?.verb === 'revise' && outcome.code === name && !outcome.cancelled && phase === 'review') { setPhase('idle'); setRev(null); setAfter('') }
   }, [outcome])   // eslint-disable-line react-hooks/exhaustive-deps
   // another bot picked: nothing carried over
   useEffect(() => { token.current++; setPhase('idle'); setRefusal(null); setRev(null); setAfter(''); setSaid('') }, [name])

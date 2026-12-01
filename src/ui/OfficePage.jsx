@@ -26,7 +26,8 @@ import { recallSelection, rememberSelection, rememberedSelection } from '../core
 import { $gameMode, $lightPref, $motionPref, $nightPref, $panelOpen, $seatChoice, readSeen, setPanelOpen, setSeatChoice, writeSeen } from '../data/prefs.js'
 import { useApprovals } from '../data/approvals.js'
 import { JOURNAL_POLL_MS, useOrderJournal, useOrders } from '../data/orders.js'
-import { useLlm } from '../data/llm.js'
+import { forgetDraft, useLlm } from '../data/llm.js'
+import { reviseDraftToForget } from '../core/reviseDraft.js'
 import { reportTrophies } from '../data/notify.js'
 import { useThoughts } from '../data/thoughts.js'
 import { useReplay } from '../data/replay.js'
@@ -103,6 +104,13 @@ export function OfficePage({ ctx }) {
   // the decision box. Orders exist only when the agent half announces them (/health capabilities); the journal only when it serves it.
   const served = journalServed(health.data)
   const orders = useOrders(ctx, { audit: served, replay: replayOn })   // no order on the past (the reducer refuses every request while `replay`)
+  // an applied revision ends the kept draft of that bot even when the Agent tab was unmounted during the 6 s window (this page is always mounted)
+  const draftClient = useQueryClient()
+  const outcome = orders.state.outcome
+  useEffect(() => {
+    const id = reviseDraftToForget(outcome, llmQuery.data?.pending?.revise)
+    if (id) forgetDraft('revise', id, draftClient)
+  }, [outcome])   // eslint-disable-line react-hooks/exhaustive-deps
   const writes = useMemo(() => offeredWrites(health.data), [health.data])
   // Hermes approvals (events + reads of `approval.pending`), answered through the same order machine
   const approvals = useApprovals()

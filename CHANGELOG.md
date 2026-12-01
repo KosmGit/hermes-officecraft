@@ -31,7 +31,7 @@ and the project uses [Semantic Versioning](https://semver.org/).
 ### Fixed
 
 - Trophy “On time”: a run that carries no card id (a board whose runs table has none) is no longer taken for a new attempt of an already-run card, so it no longer breaks the series.
-- Agent sheet, “Revise the description”: the revision stays available after the Agent tab is closed (tab change, closed drawer, folded panel); it is dropped only on Apply or Ignore.
+- Agent sheet, “Revise the description”: the revision stays available after the Agent tab is closed (tab change, closed drawer, folded panel); it is dropped only on Apply (even when the tab was closed during the undo window, so it is never offered again for a revision already applied) or Ignore.
 - Narrow view: Escape closes the side drawer by the same rule as the dialogs, so an Escape that ends an input-method composition, carries a modifier or was already handled by a field no longer closes it.
 - Campaign editor: “Rewrite the instructions” and “Review the draft” refuse a card with no title, no bot or (rewrite) no objective on the spot, naming what to fill in, instead of reporting that the agent half did not answer.
 - LLM functions: an HTTP 400, 413 or 422 from the agent half has its own message instead of “did not answer”.

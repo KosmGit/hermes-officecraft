@@ -44,7 +44,9 @@ test('the revision is kept by the agent half until Apply or Ignore, never forgot
   const ignore = src.slice(src.indexOf('const ignore = '), src.indexOf('const apply = '))
   assert.match(ignore, /forgetDraft\('revise', rev\.id\)/, 'Ignore forgets it')
   const done = src.slice(src.indexOf('// the order has left and was done'), src.indexOf('// another bot picked'))
-  assert.match(done, /forgetDraft\('revise', rev\.id\)/, 'a done order forgets it')
+  // the forgetting of a done order lives in the always-mounted page (core/reviseDraft.js, tests/js/revise-draft.test.mjs); the row only resets itself
+  assert.doesNotMatch(done, /forgetDraft/, 'the row does not forget it a second time')
+  assert.match(read('src/ui/OfficePage.jsx'), /reviseDraftToForget\(outcome, /, 'the page forgets it, mounted tab or not')
 })
 
 /* ---------- 3. the drawer's Escape ---------- */
