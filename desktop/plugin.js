@@ -2145,7 +2145,7 @@ function capReached(state2, feature) {
   if (!state2) return null;
   const { usd, unpriced } = state2.spend;
   const { capUsd, callCap } = state2.settings;
-  const last = state2.costs?.[feature]?.lastUsd ?? 0;
+  const last = Math.max(0, ...Object.values(state2.costs ?? {}).map((c) => Number.isFinite(c?.lastUsd) ? c.lastUsd : 0));
   if (usd >= capUsd || usd + last > capUsd) return "usd";
   if (unpriced >= callCap) return "calls";
   return null;

@@ -34,6 +34,8 @@ and the project uses [Semantic Versioning](https://semver.org/).
   worst cost reserved for it, as a failed call is; the dollar cap is no longer passed by a run of calls booked at 0 $.
 - Assisted functions: on the default route the dollar guard takes the largest last cost of any function, not only that of the
   function being called, so two functions can no longer pass the cap together.
+- Settings (LLM tab): a function is shown as capped when the server would refuse it, since the page now takes the same largest last
+  cost of any function; no more "ready" function that answers "monthly cap reached" on click.
 - Assisted functions: the answer kept for an id belongs to the function it was given on; the same id on another function is
   answered by that function instead of replaying the first answer.
 - Usage: a price lookup that failed is no longer remembered for the whole life of the process (an unknown price is asked again

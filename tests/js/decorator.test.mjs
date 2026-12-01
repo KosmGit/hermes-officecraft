@@ -287,7 +287,7 @@ test('settings states: off, no model, cap reached (dollars, calls), last call fa
   assert.equal(capReached(on({ spend: { month: 'm', usd: 1, unpriced: 0 } }), 'decor'), 'usd')
   assert.equal(capReached(on({ spend: { month: 'm', usd: 0.99995, unpriced: 0 } }), 'decor'), null, 'just under: allowed')
   assert.equal(capReached(on({ spend: { month: 'm', usd: 0.9996, unpriced: 0 }, costs: { ...served().costs, decor: { lastUsd: 0.0005, status: 'estimated' } } }), 'decor'), 'usd', 'the next call would pass the cap')
-  assert.equal(capReached(on({ spend: { month: 'm', usd: 0.9996, unpriced: 0 }, costs: { ...served().costs, outfits: { lastUsd: 0.0005, status: 'estimated' } } }), 'decor'), null, 'the last cost is the function’s own')
+  assert.equal(capReached(on({ spend: { month: 'm', usd: 0.9996, unpriced: 0 }, costs: { ...served().costs, outfits: { lastUsd: 0.0005, status: 'estimated' } } }), 'decor'), 'usd', 'the last cost is the largest of any function’s (as the agent half guards)')
   assert.equal(capReached(on({ settings: { features: { decor: true }, capUsd: 0, callCap: 300 } }), 'decor'), 'usd', 'a cap of 0 refuses everything')
   // calls without a known price
   assert.equal(capReached(on({ spend: { month: 'm', usd: 0, unpriced: 300 } }), 'decor'), 'calls')

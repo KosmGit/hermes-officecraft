@@ -160,14 +160,15 @@ export function toLlm(body) {
 
 /**
  * The monthly cap that is reached for a function, as the agent half judges it before any call (so the page does not even offer the
- * call): 'usd' when the spent dollars reach the cap, or the next call (at that function's last cost) would pass it; 'calls' when the
+ * call): 'usd' when the spent dollars reach the cap, or the next call (at the largest last cost of any function) would pass it; 'calls' when the
  * calls without a known price reach theirs; else null. Mirrors Engine._guarded (hermes_officecraft/llm.py).
  */
 export function capReached(state, feature) {
   if (!state) return null
   const { usd, unpriced } = state.spend
   const { capUsd, callCap } = state.settings
-  const last = state.costs?.[feature]?.lastUsd ?? 0
+  // the largest known last cost of any function: the next call may cost what the dearest of them did
+  const last = Math.max(0, ...Object.values(state.costs ?? {}).map(c => (Number.isFinite(c?.lastUsd) ? c.lastUsd : 0)))
   if (usd >= capUsd || usd + last > capUsd) return 'usd'
   if (unpriced >= callCap) return 'calls'
   return null
