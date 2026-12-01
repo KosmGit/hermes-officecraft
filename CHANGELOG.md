@@ -5,6 +5,8 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-01
+
 ### Changed
 
 - Scene and replay: an agent that does not work (resting, queued, never run, unknown, or without a project) now sits in a common
@@ -90,8 +92,6 @@ and the project uses [Semantic Versioning](https://semver.org/).
 - Scene: a page that comes back after a while replays the common room in shares of 16 ms between two images instead of up to 104 steps of
   planning inside one image; the room it ends on is the same, to the byte.
 - Scene: a walker is no longer covered by a piece of the room that stands behind it (1 to 3 px of a rim or a shadow, seen on one island with 40 agents).
-
-### Fixed
 
 - Campaign window: a link that had to go round a row no longer disappears from the graph; a template asked for 0 cards writes its
   minimum; a campaign of 40 cards with full instructions is no longer refused for its size; a failed launch is shown and the 6 s
