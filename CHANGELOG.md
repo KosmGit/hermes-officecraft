@@ -30,6 +30,12 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Notifications: a cron file Hermes cannot read costs only the recipients of its own profile (it used to hide those of every profile listed
+  after it, so the recipients vanished from the page). A partial read is logged as a warning (once per 10 minutes) and flagged to the page,
+  which says so.
+- Notifications: a recipient saved on a type but not listed by Hermes for one read is kept and shown as "not found" (it used to be dropped from
+  what the page was served), and a change (quiet hours, a switch) posts only the routes it touches, so a degraded read followed by one click
+  no longer erases every saved recipient.
 - Scene: an agent that walks through the common room is drawn in front of the furniture it passes in front of and behind the furniture it
   passes behind, wherever it goes (it used to vanish under a screen, a shelf, the sofa, the mascot or the tree it walked in front
   of), and no longer walks through the tree or the pumpkin of the season. The tree now stands behind your desk (it hid the desk's

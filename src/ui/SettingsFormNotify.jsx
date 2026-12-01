@@ -148,6 +148,7 @@ export function SettingsFormNotify() {
       <WhereLine where="server" name={t('notify.title')} tip={t('notify.hint', state.cap)} />
 
       <h4 className="oc-nt-sub" data-notify-recipients>{t('notify.recipients')}</h4>
+      {state.partial || state.missing.length ? <p className="oc-sx-warn" role="status" data-notify-partial>{t(state.partial ? 'notify.partial' : 'notify.missingKept')}</p> : null}
       {state.targets.map((target, i) => {
         const view = testView(tests[target.key], now, cool)
         const failed = tests[target.key]?.kind === 'error'
@@ -201,7 +202,8 @@ export function SettingsFormNotify() {
         <section key={group.id} className="oc-nt-grp" aria-labelledby={`officecraft-notify-g-${group.id}`} data-notify-group={group.id}>
           <h5 className="oc-lm-g" id={`officecraft-notify-g-${group.id}`}>{t(`notify.group.${group.id}`)}<span className="ln" aria-hidden="true" /></h5>
           {group.types.map(type => {
-            const chips = state.targets.length > 0 ? (
+            const lost = state.routes[type].filter(key => state.missing.includes(key))   // saved, not listed by Hermes now: kept, shown, removable
+            const chips = state.targets.length > 0 || lost.length > 0 ? (
               <div className="oc-nt-chips" role="group" aria-label={`${typeName(type)}: ${t('notify.recipients')}`}>
                 {state.targets.map(target => {
                   const on = state.routes[type].includes(target.key)
@@ -213,6 +215,12 @@ export function SettingsFormNotify() {
                     </Chip>
                   )
                 })}
+                {lost.map(key => (
+                  <Chip key={key} checked busy={saving} title={t('notify.notFoundHint')} data-notify-route-missing={`${type}:${key}`}
+                    onChange={() => apply({ routes: { [type]: toggleRoute(state, type, key) } })}>
+                    {t('notify.notFound')}
+                  </Chip>
+                ))}
               </div>
             ) : null
             return (

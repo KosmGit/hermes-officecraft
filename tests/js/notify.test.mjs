@@ -42,9 +42,12 @@ test('the eight types, all OFF unless the server said true', () => {
   assert.equal(on.types.trophy, true)
 })
 
-test('a recipient the server does not list is not shown as chosen; a failed read gives null, not defaults', () => {
+test('a saved recipient the server does not list is kept and named missing; a failed read gives null, not defaults', () => {
   const one = toNotify(served({ routes: { decision: [B, A] } }))
-  assert.deepEqual(one.routes.decision, [A], 'B is not a known recipient')
+  assert.deepEqual(one.routes.decision, [B, A], 'B is a saved route: it stays, the page can show it and let it go')
+  assert.deepEqual(one.missing, [B], 'B is not listed by Hermes now')
+  assert.equal(one.partial, false)
+  assert.equal(toNotify({ ...served(), partial: true }).partial, true, 'the flag of a partial read is carried')
   assert.deepEqual(one.routes.cron, [], 'a type with no route says so')
   for (const bad of [null, undefined, {}, { ok: false }, { ok: true }]) assert.equal(toNotify(bad), null)
 })
@@ -73,12 +76,11 @@ test('the display of the OLD settings (one `target`, four types, no routes, no q
 test('a change posts the whole board (types, routes, quiet hours), the page language, and never a raw chat id', () => {
   const cur = toNotify(served({ types: { decision: true }, routes: { decision: [A] } }))
   const body = changeBody(cur, { types: { cron: true } }, 'fr')
-  assert.deepEqual(Object.keys(body).sort(), ['lang', 'quiet', 'routes', 'types'])
+  assert.deepEqual(Object.keys(body).sort(), ['lang', 'quiet', 'types'], 'routes are posted only when the change touches them')
   assert.deepEqual(body.types, { decision: true, silent: false, gateway: false, cron: true, campaign: false, review: false, llm_cap: false, trophy: false })
-  assert.deepEqual(body.routes.decision, [A])
   assert.equal(body.lang, 'fr')
   assert.equal(changeBody(cur, {}, 'de').lang, 'en')
-  assert.match(JSON.stringify(body), /^[^]*telegram#aaaaaaaa[^]*$/)
+  assert.match(JSON.stringify(changeBody(cur, { routes: { decision: [A] } }, 'fr')), /^[^]*telegram#aaaaaaaa[^]*$/)
   assert.doesNotMatch(JSON.stringify(body), /chat|[0-9]{8,}/)
 })
 
@@ -176,7 +178,30 @@ test('routes: « the same for everything » gives every type this one recipient;
 test('routes: the recipients posted are the ones chosen, deduplicated and capped', () => {
   const body = changeBody(state(), { routes: { decision: [A, A, B, C, D, E] } }, 'en')
   assert.deepEqual(body.routes.decision, [A, B, C, D])
-  assert.deepEqual(body.routes.cron, [])
+  assert.deepEqual(Object.keys(body.routes), ['decision'], 'only the type that changed is posted: the others are not ours to rewrite')
+})
+
+const read = (routes, targets_ = [], extra = {}) => toNotify({ ok: true, settings: { types: { decision: true, cron: true }, routes, lang: 'en' }, targets: targets_, maxRoutes: 4, ...extra })
+
+test('a change posts only the route types it touches; a stale or degraded read can never wipe the others', () => {
+  // the read lost every recipient: the routes the server saved are all still there, as missing
+  const degraded = read({ decision: [A], cron: [A] }, [], { partial: true })
+  assert.deepEqual(degraded.routes.decision, [A])
+  for (const change of [{ quiet: { enabled: true } }, { types: { silent: true } }, { quiet: { urgent: ['cron'] } }]) assert.equal('routes' in changeBody(degraded, change, 'en'), false, JSON.stringify(change))
+  assert.deepEqual(changeBody(degraded, { routes: { cron: [] } }, 'en').routes, { cron: [] }, 'one type touched, one type posted')
+  assert.deepEqual(changeBody(degraded, { routes: sameForAll(null) }, 'en').routes, Object.fromEntries(NOTIFY_TYPES.map(t => [t, []])), 'the shortcut touches all eight: all eight go')
+})
+
+test('a first save to an older server posts the whole board (the migration is written only then)', () => {
+  const legacy = toNotify({ ok: true, settings: { types: { decision: true }, target: A, lang: 'en' }, targets: [{ key: A, platform: 'telegram', label: 'x', source: 'cron' }] })
+  const body = changeBody(legacy, { quiet: { enabled: true } }, 'en')
+  assert.equal(body.routes.decision[0], A)
+  assert.deepEqual(Object.keys(body.routes), [...NOTIFY_TYPES])
+})
+
+test('toggling a missing recipient off removes it, on a degraded read too', () => {
+  const degraded = read({ decision: [B, A] }, [{ key: A, platform: 'telegram', label: 'x', source: 'cron' }], { partial: true })
+  assert.deepEqual(toggleRoute(degraded, 'decision', B), [A])
 })
 
 // ------------------------------------------------------------------ quiet hours

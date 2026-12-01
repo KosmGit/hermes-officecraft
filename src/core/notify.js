@@ -60,12 +60,14 @@ export function toNotify(body) {
   const types = Object.fromEntries(NOTIFY_TYPES.map(type => [type, on[type] === true]))
   let routes
   if (s.routes && typeof s.routes === 'object') {
-    routes = Object.fromEntries(NOTIFY_TYPES.map(type => [type, Array.isArray(s.routes[type]) ? uniq(s.routes[type].filter(k => known.has(k))).slice(0, max) : []]))
+    // every saved route is kept, listed by Hermes now or not: a recipient missing from one read is shown as missing, never forgotten
+    routes = Object.fromEntries(NOTIFY_TYPES.map(type => [type, Array.isArray(s.routes[type]) ? uniq(s.routes[type].filter(k => typeof k === 'string')).slice(0, max) : []]))
   } else {
     const legacy = known.has(s.target) ? [s.target] : []
     const anyOn = LEGACY_TYPES.some(type => types[type])
     routes = Object.fromEntries(NOTIFY_TYPES.map(type => [type, legacy.length && LEGACY_TYPES.includes(type) && (types[type] || !anyOn) ? legacy : []]))
   }
+  const missing = uniq(NOTIFY_TYPES.flatMap(type => routes[type])).filter(k => !known.has(k))
   const q = s.quiet && typeof s.quiet === 'object' ? s.quiet : {}
   const quiet = {
     enabled: q.enabled === true,
@@ -84,6 +86,8 @@ export function toNotify(body) {
     routes,
     quiet,
     targets,
+    missing,
+    partial: body.partial === true,
     max,
     cap: Number(body.hourlyCap) || 0,
     last,
@@ -93,14 +97,19 @@ export function toNotify(body) {
   }
 }
 
-/** The body to POST after one change: the whole board (the server replaces it) and the page language for the messages. */
+/**
+ * The body to POST after one change: the types and quiet hours (whole) and the page language for the messages, and the routes of the
+ * types the change touches ONLY (the server keeps the others: a read that lost a recipient must never rewrite a route nobody touched).
+ * An older server (no `routes`) gets the whole board once: that save is what writes its migration.
+ */
 export function changeBody(current, change, lang) {
   const types = { ...current.types, ...(change.types || {}) }
   const routes = { ...current.routes, ...(change.routes || {}) }
   const quiet = { ...current.quiet, ...(change.quiet || {}) }
+  const sent = current.modern === false ? NOTIFY_TYPES : NOTIFY_TYPES.filter(type => change.routes && type in change.routes)
   return {
     types: Object.fromEntries(NOTIFY_TYPES.map(type => [type, types[type] === true])),
-    routes: Object.fromEntries(NOTIFY_TYPES.map(type => [type, uniq(routes[type] || []).slice(0, current.max || MAX_ROUTES)])),
+    ...(sent.length ? { routes: Object.fromEntries(sent.map(type => [type, uniq(routes[type] || []).slice(0, current.max || MAX_ROUTES)])) } : {}),
     quiet: { enabled: quiet.enabled === true, from: clockOr(quiet.from, DEFAULT_QUIET.from), to: clockOr(quiet.to, DEFAULT_QUIET.to), urgent: uniq(quiet.urgent || []).filter(type => NOTIFY_TYPES.includes(type)) },
     lang: ['en', 'fr', 'es'].includes(lang) ? lang : 'en'
   }

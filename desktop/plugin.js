@@ -3665,12 +3665,13 @@ function toNotify(body) {
   const types = Object.fromEntries(NOTIFY_TYPES.map((type) => [type, on[type] === true]));
   let routes;
   if (s.routes && typeof s.routes === "object") {
-    routes = Object.fromEntries(NOTIFY_TYPES.map((type) => [type, Array.isArray(s.routes[type]) ? uniq(s.routes[type].filter((k) => known2.has(k))).slice(0, max) : []]));
+    routes = Object.fromEntries(NOTIFY_TYPES.map((type) => [type, Array.isArray(s.routes[type]) ? uniq(s.routes[type].filter((k) => typeof k === "string")).slice(0, max) : []]));
   } else {
     const legacy = known2.has(s.target) ? [s.target] : [];
     const anyOn = LEGACY_TYPES.some((type) => types[type]);
     routes = Object.fromEntries(NOTIFY_TYPES.map((type) => [type, legacy.length && LEGACY_TYPES.includes(type) && (types[type] || !anyOn) ? legacy : []]));
   }
+  const missing = uniq(NOTIFY_TYPES.flatMap((type) => routes[type])).filter((k) => !known2.has(k));
   const q = s.quiet && typeof s.quiet === "object" ? s.quiet : {};
   const quiet3 = {
     enabled: q.enabled === true,
@@ -3689,6 +3690,8 @@ function toNotify(body) {
     routes,
     quiet: quiet3,
     targets,
+    missing,
+    partial: body.partial === true,
     max,
     cap: Number(body.hourlyCap) || 0,
     last,
@@ -3701,9 +3704,10 @@ function changeBody(current, change, lang4) {
   const types = { ...current.types, ...change.types || {} };
   const routes = { ...current.routes, ...change.routes || {} };
   const quiet3 = { ...current.quiet, ...change.quiet || {} };
+  const sent = current.modern === false ? NOTIFY_TYPES : NOTIFY_TYPES.filter((type) => change.routes && type in change.routes);
   return {
     types: Object.fromEntries(NOTIFY_TYPES.map((type) => [type, types[type] === true])),
-    routes: Object.fromEntries(NOTIFY_TYPES.map((type) => [type, uniq(routes[type] || []).slice(0, current.max || MAX_ROUTES)])),
+    ...sent.length ? { routes: Object.fromEntries(sent.map((type) => [type, uniq(routes[type] || []).slice(0, current.max || MAX_ROUTES)])) } : {},
     quiet: { enabled: quiet3.enabled === true, from: clockOr(quiet3.from, DEFAULT_QUIET.from), to: clockOr(quiet3.to, DEFAULT_QUIET.to), urgent: uniq(quiet3.urgent || []).filter((type) => NOTIFY_TYPES.includes(type)) },
     lang: ["en", "fr", "es"].includes(lang4) ? lang4 : "en"
   };
@@ -5953,6 +5957,10 @@ var en = {
     targetLabel: (platform, label) => `${platform} ${label}`,
     noTarget: "Hermes has no recipients yet.",
     noRoute: "No recipient, so nothing is sent.",
+    partial: "Hermes could not read all its recipients just now. Your saved choices are kept; a recipient not listed shows as not found until Hermes lists it again.",
+    missingKept: "A saved recipient is not listed by Hermes right now. It is kept and shown as not found.",
+    notFound: "Not found",
+    notFoundHint: "Saved, but Hermes does not list this recipient right now. Click to remove it.",
     maxRoutes: (n) => `Up to ${n} ${n === 1 ? "recipient" : "recipients"} per type.`,
     oneRecipient: "Only one messaging app is connected in Hermes.",
     addApp: "Add a messaging app",
@@ -7729,6 +7737,10 @@ var es = {
     targetLabel: (platform, label) => `${platform} ${label}`,
     noTarget: "Hermes no conoce ningún destinatario.",
     noRoute: "Sin destinatario: no se envía nada.",
+    partial: "Hermes no pudo leer todos sus destinatarios ahora mismo. Tus elecciones guardadas se conservan; un destinatario que no aparece se muestra como no encontrado hasta que Hermes lo vuelva a listar.",
+    missingKept: "Hermes no lista ahora un destinatario guardado. Se conserva y se muestra como no encontrado.",
+    notFound: "No encontrado",
+    notFoundHint: "Guardado, pero Hermes no lista ahora a este destinatario. Haz clic para quitarlo.",
     maxRoutes: (n) => `Hasta ${n} ${n === 1 ? "destinatario" : "destinatarios"} por tipo.`,
     oneRecipient: "Solo hay una app de mensajería conectada en Hermes.",
     addApp: "Añadir app de mensajería",
@@ -9506,6 +9518,10 @@ var fr = {
     targetLabel: (platform, label) => `${platform} ${label}`,
     noTarget: "Hermes ne connaît aucun destinataire.",
     noRoute: "Aucun destinataire : rien n’est envoyé.",
+    partial: "Hermes n’a pas pu lire tous ses destinataires à l’instant. Vos choix enregistrés sont conservés ; un destinataire absent de la liste s’affiche « introuvable » jusqu’à ce que Hermes le liste de nouveau.",
+    missingKept: "Un destinataire enregistré n’est pas listé par Hermes pour le moment. Il est conservé et affiché « introuvable ».",
+    notFound: "Introuvable",
+    notFoundHint: "Enregistré, mais Hermes ne liste pas ce destinataire pour le moment. Cliquez pour le retirer.",
     maxRoutes: (n) => `Jusqu’à ${n} ${n === 1 ? "destinataire" : "destinataires"} par type.`,
     oneRecipient: "Une seule messagerie est connectée dans Hermes.",
     addApp: "Ajouter une messagerie",
@@ -26700,6 +26716,7 @@ function SettingsFormNotify() {
   return /* @__PURE__ */ jsxs38("div", { "data-notify": true, children: [
     /* @__PURE__ */ jsx42(WhereLine, { where: "server", name: t("notify.title"), tip: t("notify.hint", state2.cap) }),
     /* @__PURE__ */ jsx42("h4", { className: "oc-nt-sub", "data-notify-recipients": true, children: t("notify.recipients") }),
+    state2.partial || state2.missing.length ? /* @__PURE__ */ jsx42("p", { className: "oc-sx-warn", role: "status", "data-notify-partial": true, children: t(state2.partial ? "notify.partial" : "notify.missingKept") }) : null,
     state2.targets.map((target2, i) => {
       const view = testView(tests[target2.key], now, cool);
       const failed = tests[target2.key]?.kind === "error";
@@ -26779,23 +26796,38 @@ function SettingsFormNotify() {
         /* @__PURE__ */ jsx42("span", { className: "ln", "aria-hidden": "true" })
       ] }),
       group.types.map((type) => {
-        const chips = state2.targets.length > 0 ? /* @__PURE__ */ jsx42("div", { className: "oc-nt-chips", role: "group", "aria-label": `${typeName(type)}: ${t("notify.recipients")}`, children: state2.targets.map((target2) => {
-          const on = state2.routes[type].includes(target2.key);
-          const full = !on && state2.routes[type].length >= state2.max;
-          return /* @__PURE__ */ jsx42(
+        const lost = state2.routes[type].filter((key) => state2.missing.includes(key));
+        const chips = state2.targets.length > 0 || lost.length > 0 ? /* @__PURE__ */ jsxs38("div", { className: "oc-nt-chips", role: "group", "aria-label": `${typeName(type)}: ${t("notify.recipients")}`, children: [
+          state2.targets.map((target2) => {
+            const on = state2.routes[type].includes(target2.key);
+            const full = !on && state2.routes[type].length >= state2.max;
+            return /* @__PURE__ */ jsx42(
+              Chip2,
+              {
+                checked: on,
+                disabled: full,
+                busy: saving,
+                title: full ? t("notify.maxRoutes", state2.max) : void 0,
+                "data-notify-route": `${type}:${target2.key}`,
+                onChange: () => apply({ routes: { [type]: toggleRoute(state2, type, target2.key) } }),
+                children: whoOf(t, target2)
+              },
+              target2.key
+            );
+          }),
+          lost.map((key) => /* @__PURE__ */ jsx42(
             Chip2,
             {
-              checked: on,
-              disabled: full,
+              checked: true,
               busy: saving,
-              title: full ? t("notify.maxRoutes", state2.max) : void 0,
-              "data-notify-route": `${type}:${target2.key}`,
-              onChange: () => apply({ routes: { [type]: toggleRoute(state2, type, target2.key) } }),
-              children: whoOf(t, target2)
+              title: t("notify.notFoundHint"),
+              "data-notify-route-missing": `${type}:${key}`,
+              onChange: () => apply({ routes: { [type]: toggleRoute(state2, type, key) } }),
+              children: t("notify.notFound")
             },
-            target2.key
-          );
-        }) }) : null;
+            key
+          ))
+        ] }) : null;
         return /* @__PURE__ */ jsxs38("div", { className: "oc-sx-row oc-nt-type", "data-notify-type": type, "data-on": state2.types[type], "data-chips": inline ? "help" : "own", children: [
           /* @__PURE__ */ jsxs38("div", { className: "oc-sx-lab", children: [
             /* @__PURE__ */ jsx42("span", { className: "oc-sx-name", children: /* @__PURE__ */ jsx42("label", { htmlFor: `officecraft-notify-${type}`, children: typeName(type) }) }),
