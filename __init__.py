@@ -33,19 +33,29 @@ def _notifier():
     return _module("notify").notifier()
 
 
+def _said(what: str, exc: Exception) -> None:
+    logging.getLogger(__name__).warning("hermes-officecraft %s: %s", what, type(exc).__name__)   # the class only
+
+
 def register(ctx):
     try:
         notifier = _notifier()
-        hooks = (("on_kanban_dispatch_tick", notifier.on_tick), ("pre_approval_request", notifier.on_approval),
-                 ("post_approval_response", notifier.on_approval_done))
     except Exception as exc:   # noqa: BLE001 - a plugin that cannot hook must still load (the routes and the desktop half work)
-        logging.getLogger(__name__).warning("hermes-officecraft notifier not loaded: %s", type(exc).__name__)
-        hooks = ()
-    for name, hook in hooks:   # one hook that Hermes refuses does not cost the others
+        _said("notifier not loaded", exc)
+        notifier = None
+    if notifier is not None:   # one hook that Hermes refuses does not cost the others, and is said
         try:
-            ctx.register_hook(name, hook)
-        except Exception as exc:   # noqa: BLE001 - said (the class only), never fatal
-            logging.getLogger(__name__).warning("hermes-officecraft hook %s not registered: %s", name, type(exc).__name__)
+            ctx.register_hook("on_kanban_dispatch_tick", notifier.on_tick)
+        except Exception as exc:   # noqa: BLE001
+            _said("hook on_kanban_dispatch_tick not registered", exc)
+        try:
+            ctx.register_hook("pre_approval_request", notifier.on_approval)
+        except Exception as exc:   # noqa: BLE001
+            _said("hook pre_approval_request not registered", exc)
+        try:
+            ctx.register_hook("post_approval_response", notifier.on_approval_done)
+        except Exception as exc:   # noqa: BLE001
+            _said("hook post_approval_response not registered", exc)
     # LLM functions: the auxiliary task `officecraft` (the user picks its model in Settings -> Models ->
     # Auxiliary; Hermes writes that choice, never this plugin) and `ctx.llm`, which exists on the agent side only and is
     # handed to the module the routes share. Nothing is called here: every function is OFF until the user switches it on.
