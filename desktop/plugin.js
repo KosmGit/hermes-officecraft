@@ -3647,7 +3647,12 @@ var NOTIFY_GROUPS = Object.freeze([
 var notifyOnCount = (state2) => state2?.types ? { on: NOTIFY_TYPES.filter((type) => state2.types[type] === true).length, of: NOTIFY_TYPES.length } : null;
 var notifyTabBadge = (query) => !query || query.isError ? null : notifyOnCount(query.data ?? null);
 var choosesBetweenRecipients = (state2) => state2.targets.length >= 2;
-var chipsOnHelpLine = (state2) => state2.targets.length > 0 && state2.targets.length <= 2;
+var chipsOnHelpLine = (state2) => {
+  const missing = state2.missing || [];
+  const most = Math.max(0, ...NOTIFY_TYPES.map((type) => (state2.routes?.[type] || []).filter((key) => missing.includes(key)).length));
+  return state2.targets.length > 0 && state2.targets.length + most <= 2;
+};
+var platformOfKey = (key) => String(key).split("#", 1)[0];
 var recipientsNote = (state2) => state2.targets.length === 0 ? ["noTarget", "addAppNote"] : state2.targets.length === 1 ? ["oneRecipient"] : ["addAppNote"];
 var MAX_ROUTES = 4;
 var DEFAULT_QUIET = Object.freeze({ enabled: false, from: "22:00", to: "07:00", urgent: Object.freeze([]) });
@@ -26823,7 +26828,7 @@ function SettingsFormNotify() {
               title: t("notify.notFoundHint"),
               "data-notify-route-missing": `${type}:${key}`,
               onChange: () => apply({ routes: { [type]: toggleRoute(state2, type, key) } }),
-              children: t("notify.notFound")
+              children: t("notify.targetLabel", platformOfKey(key), t("notify.notFound").toLocaleLowerCase(t.lang))
             },
             key
           ))

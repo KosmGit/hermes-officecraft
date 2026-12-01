@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 
 import {
   NOTIFY_GROUPS, NOTIFY_TYPES, changeBody, chipsOnHelpLine, choosesBetweenRecipients, cooldownUntil, hourChoices, previewOf, previewPieces, previewPlatform, quietSentence, recipientsNote, sameForAll, sharedRoute,
-  testState, testView, toggleRoute, typesWithoutRoute
+  platformOfKey, testState, testView, toggleRoute, typesWithoutRoute
 } from '../core/notify.js'
 import { timeText } from '../core/format.js'
 import { sendTest, useNotify, useSaveNotify } from '../data/notify.js'
@@ -218,7 +218,7 @@ export function SettingsFormNotify() {
                 {lost.map(key => (
                   <Chip key={key} checked busy={saving} title={t('notify.notFoundHint')} data-notify-route-missing={`${type}:${key}`}
                     onChange={() => apply({ routes: { [type]: toggleRoute(state, type, key) } })}>
-                    {t('notify.notFound')}
+                    {t('notify.targetLabel', platformOfKey(key), t('notify.notFound').toLocaleLowerCase(t.lang))}
                   </Chip>
                 ))}
               </div>

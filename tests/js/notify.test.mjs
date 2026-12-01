@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { LEGACY_TYPES, NOTIFY_TYPES, changeBody, needsTarget, toNotify, typesWithoutRoute, TEST_WAIT_S, cooldownUntil, hourChoices, inQuiet, passesMidnight, previewOf, previewPieces, previewPlatform, quietSentence, readTestError, sameForAll, sharedRoute, testState, testView, toggleRoute, trophyPayload } from '../../src/core/notify.js'
+import { LEGACY_TYPES, NOTIFY_TYPES, changeBody, chipsOnHelpLine, needsTarget, platformOfKey, toNotify, typesWithoutRoute, TEST_WAIT_S, cooldownUntil, hourChoices, inQuiet, passesMidnight, previewOf, previewPieces, previewPlatform, quietSentence, readTestError, sameForAll, sharedRoute, testState, testView, toggleRoute, trophyPayload } from '../../src/core/notify.js'
 import { translate } from '../../src/core/translate.js'
 import { messages } from '../../src/i18n/index.js'
 import { register } from 'node:module'
@@ -202,6 +202,19 @@ test('a first save to an older server posts the whole board (the migration is wr
 test('toggling a missing recipient off removes it, on a degraded read too', () => {
   const degraded = read({ decision: [B, A] }, [{ key: A, platform: 'telegram', label: 'x', source: 'cron' }], { partial: true })
   assert.deepEqual(toggleRoute(degraded, 'decision', B), [A])
+})
+
+test('the chips shown as not found count toward the help line: more than two chips on a type take their own line', () => {
+  const one = [{ key: A, platform: 'telegram', label: 'x', source: 'cron' }]
+  assert.equal(chipsOnHelpLine(read({ decision: [A, B] }, one)), true, 'one listed + one not found: two chips, the help line holds them')
+  assert.equal(chipsOnHelpLine(read({ decision: [A, B, C] }, one)), false, 'one listed + two not found: three chips, a line of their own (the help line does not wrap)')
+  assert.equal(chipsOnHelpLine(read({ decision: [B], cron: [C] }, one)), true, 'one not found per type: two chips on each')
+})
+
+test('a chip not found names its messaging app (two of them on one type are told apart)', () => {
+  assert.equal(platformOfKey('discord#bbbbbbbb'), 'discord')
+  assert.equal(platformOfKey('nohash'), 'nohash')
+  assert.match(readFileSync(fileURLToPath(new URL('../../src/ui/SettingsFormNotify.jsx', import.meta.url)), 'utf8'), /t\('notify\.targetLabel', platformOfKey\(key\), t\('notify\.notFound'\)/, 'the chip reads « discord Not found », not « Not found » alone')
 })
 
 // ------------------------------------------------------------------ quiet hours

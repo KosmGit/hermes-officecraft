@@ -30,8 +30,18 @@ export const notifyTabBadge = query => (!query || query.isError ? null : notifyO
 /** « The same for all » and the value « Per type » mean something only with two recipients or more: with one there is nothing to choose between. */
 export const choosesBetweenRecipients = state => state.targets.length >= 2
 
-/** With two recipients or fewer the recipient chips sit on the help line of the type; with more they take a line of their own. */
-export const chipsOnHelpLine = state => state.targets.length > 0 && state.targets.length <= 2
+/**
+ * With two chips or fewer on every type the recipient chips sit on the help line of the type; with more they take a line of their own
+ * (the help line does not wrap). A type's chips: every listed recipient, plus its saved routes Hermes does not list now.
+ */
+export const chipsOnHelpLine = state => {
+  const missing = state.missing || []
+  const most = Math.max(0, ...NOTIFY_TYPES.map(type => (state.routes?.[type] || []).filter(key => missing.includes(key)).length))
+  return state.targets.length > 0 && state.targets.length + most <= 2
+}
+
+/** The messaging app of a recipient key (`platform#hash`): what a chip not found can still say about it. */
+export const platformOfKey = key => String(key).split('#', 1)[0]
 
 /** The note under the recipients: which sentence (nothing connected, one messaging app, several) says where the connection is made. */
 export const recipientsNote = state => (state.targets.length === 0 ? ['noTarget', 'addAppNote'] : state.targets.length === 1 ? ['oneRecipient'] : ['addAppNote'])
