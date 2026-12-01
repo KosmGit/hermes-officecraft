@@ -32,7 +32,7 @@ Officecraft draws your [Hermes Agent](https://github.com/NousResearch/hermes-age
 
 ## Quick start
 
-Requires Hermes Agent **0.23.0 or later**.
+Requires Hermes Agent **0.23.0 or later, before 0.27.0**.
 
 ```bash
 hermes plugins install https://github.com/KosmGit/hermes-officecraft --enable
