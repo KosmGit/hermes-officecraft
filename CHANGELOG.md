@@ -30,6 +30,14 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Assisted functions: a call that succeeded on a model with a known price but whose cost came back unknown is now counted at the
+  worst cost reserved for it, as a failed call is; the dollar cap is no longer passed by a run of calls booked at 0 $.
+- Assisted functions: on the default route the dollar guard takes the largest last cost of any function, not only that of the
+  function being called, so two functions can no longer pass the cap together.
+- Assisted functions: the answer kept for an id belongs to the function it was given on; the same id on another function is
+  answered by that function instead of replaying the first answer.
+- Usage: a price lookup that failed is no longer remembered for the whole life of the process (an unknown price is asked again
+  after five minutes), and lookups respect the read's time budget; what could not be priced in time is reported in `partial`.
 - Notifications: a cron file Hermes cannot read costs only the recipients of its own profile (it used to hide those of every profile listed
   after it, so the recipients vanished from the page). A partial read is logged as a warning (once per 10 minutes) and flagged to the page,
   which says so.

@@ -52,7 +52,9 @@ def one_at_a_time(read: Callable[[], dict]) -> dict:
 
 # ------------------------------------------------------------------ the price of a route
 _PRICE_LOCK = threading.Lock()
-_PRICES: dict[tuple[str, str], dict] = {}   # (model, provider) -> {priced, source}; a route's price does not change inside a process
+_PRICES: dict[tuple[str, str], dict] = {}   # (model, provider) -> {priced, source, until}; a known price does not change inside a process
+UNPRICED_TTL_S = 300.0      # an « unknown » answer is asked again after that
+PRICE_LOOKUP_MAX_S = 15.0   # the longest a lookup is awaited when no budget bounds it
 
 
 def hermes_route_price(model: str, provider: str) -> tuple[bool, Optional[str]]:
@@ -67,23 +69,57 @@ def hermes_route_price(model: str, provider: str) -> tuple[bool, Optional[str]]:
     return (str(cost.status) in PRICED_STATUSES and amount is not None and amount >= 0), source
 
 
-def route_price(model: Any, provider: Any, probe: Optional[Callable[[str, str], tuple[bool, Optional[str]]]] = None) -> dict:
-    """``{priced, source}`` of a route, asked once per process. An estimator that fails = price unknown (never a price)."""
+def _now() -> float:
+    return time.monotonic()
+
+
+def _keep(key: tuple[str, str], found: dict) -> None:
+    with _PRICE_LOCK:
+        _PRICES[key] = {**found, "until": _now() + UNPRICED_TTL_S}
+
+
+def _lookup(key: tuple[str, str], probe: Callable[[str, str], tuple[bool, Optional[str]]], wait: Optional[float],
+            keep: bool) -> tuple[Optional[dict], bool]:
+    """``(answer, timed_out)``: the probe run on its own thread, ``wait`` seconds at most (None = no bound). A probe that fails
+    gives ``(None, False)``; one that answers after the wait is still kept (``keep``) for the next read."""
+    box: dict = {}
+
+    def run() -> None:
+        try:
+            priced, source = probe(*key)
+        except Exception as exc:   # noqa: BLE001 - no estimate = price unknown
+            log.debug("hermes-officecraft usage: price lookup failed: %s", type(exc).__name__)
+            return
+        box["r"] = {"priced": bool(priced), "source": source}
+        if keep:
+            _keep(key, box["r"])
+
+    t = threading.Thread(target=run, daemon=True, name="oc-price")
+    t.start()
+    t.join(wait)
+    if t.is_alive():
+        return None, True
+    return box.get("r"), False
+
+
+def route_price(model: Any, provider: Any, probe: Optional[Callable[[str, str], tuple[bool, Optional[str]]]] = None, *,
+                budget: Optional["Budget"] = None, source: str = "prices") -> dict:
+    """``{priced, source}`` of a route. A known price is kept for the life of the process; an estimator that answers « unknown »
+    is kept ``UNPRICED_TTL_S``; one that fails is never kept (unknown now, asked again next time); one that does not answer inside
+    the read's budget leaves the route unpriced for this read and the read is flagged ``locked`` in ``partial``."""
     key = (_name(model) or "", _name(provider) or "")
     with _PRICE_LOCK:
         hit = _PRICES.get(key)
-    if hit is not None and probe is None:
-        return hit
-    try:
-        priced, source = (probe or hermes_route_price)(*key)
-    except Exception as exc:   # noqa: BLE001 - no estimate = price unknown
-        log.debug("hermes-officecraft usage: price lookup failed: %s", type(exc).__name__)
-        priced, source = False, None
-    hit = {"priced": bool(priced), "source": source}
-    if probe is None:
-        with _PRICE_LOCK:
-            _PRICES[key] = hit
-    return hit
+    if hit is not None and probe is None and (hit["priced"] or _now() < hit.get("until", 0.0)):
+        return {"priced": hit["priced"], "source": hit["source"]}
+    wait = PRICE_LOOKUP_MAX_S if budget is None else min(PRICE_LOOKUP_MAX_S, budget.left())
+    if wait <= 0:
+        snapshot.flag(source, "locked")
+        return {"priced": False, "source": None}
+    found, timed_out = _lookup(key, probe or hermes_route_price, wait, keep=probe is None)
+    if timed_out:
+        snapshot.flag(source, "locked")
+    return found or {"priced": False, "source": None}
 
 
 def forget_prices() -> None:
@@ -183,7 +219,7 @@ def read_session_usage(db: Path, session_ids: Iterable[str], *, source: str, bud
                 calls = _int(r["api_call_count"])
                 if not calls:
                     continue   # no model call: no usage (a session that never reached the model is not « 0 tokens »)
-                out[r["id"]] = _usage_row(r, calls, prices)
+                out[r["id"]] = _usage_row(r, calls, prices, budget, source)
     except sqlite3.Error as exc:
         return {}, _unreadable(source, exc)
     finally:
@@ -191,11 +227,11 @@ def read_session_usage(db: Path, session_ids: Iterable[str], *, source: str, bud
     return out, None
 
 
-def _usage_row(r: dict, calls: int, prices: Optional[Callable] = None) -> dict:
+def _usage_row(r: dict, calls: int, prices: Optional[Callable] = None, budget: Optional[Budget] = None, source: str = "prices") -> dict:
     """The whitelisted usage of one session row (``sessions`` columns), costs only for a priced route."""
     model, provider = _name(r.get("model")), _name(r.get("billing_provider"))
     tokens = {k: _int(r.get(col)) for k, col in TOKEN_COLUMNS}
-    price = route_price(model, provider, prices) if model else {"priced": False, "source": None}
+    price = route_price(model, provider, prices, budget=budget, source=source) if model else {"priced": False, "source": None}
     return {"apiCalls": calls, "tokens": tokens, "model": model, "provider": provider,
             **_cost(price["priced"], _money(r.get("actual_cost_usd")), _money(r.get("estimated_cost_usd")), _source(r.get("cost_source")))}
 
@@ -257,7 +293,7 @@ def read_profile_usage(profile: str, home: Path, frm: int, to: int, *, budget: O
             return entry, routes
         entry["apiCalls"] = _int(calls)
         entry["tokens"] = {k: _int(v) for (k, _), v in zip(TOKEN_COLUMNS, tok)}
-        entry["models"], breakdown_reason = _breakdown(con, frm, to, routes, prices, source)
+        entry["models"], breakdown_reason = _breakdown(con, frm, to, routes, prices, source, budget)
         if breakdown_reason:
             entry["reason"] = breakdown_reason
     except sqlite3.Error as exc:
@@ -267,7 +303,7 @@ def read_profile_usage(profile: str, home: Path, frm: int, to: int, *, budget: O
     return entry, routes
 
 
-def _breakdown(con: sqlite3.Connection, frm: int, to: int, routes: dict, prices: Optional[Callable], source: str):
+def _breakdown(con: sqlite3.Connection, frm: int, to: int, routes: dict, prices: Optional[Callable], source: str, budget: Optional[Budget] = None):
     """The ``session_model_usage`` lines of the same sessions, grouped by (model, route, task, cost source): « auxiliary
     tasks included », presented as a breakdown, never added to the totals. ``(rows | None, reason)``."""
     smu = snapshot._columns(con, "session_model_usage")
@@ -286,7 +322,7 @@ def _breakdown(con: sqlite3.Connection, frm: int, to: int, routes: dict, prices:
             f"GROUP BY u.model, u.billing_provider, u.task, {cost_source}", (frm, to)):
         *tok, est, act = rest
         m, p = _name(model), _name(provider)
-        price = route_price(m, p, prices) if m else {"priced": False, "source": None}
+        price = route_price(m, p, prices, budget=budget, source=source) if m else {"priced": False, "source": None}
         if m:
             routes[(m, p or "")] = price
         task = task if isinstance(task, str) and _TASK_RE.fullmatch(task) else ""

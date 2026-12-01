@@ -578,12 +578,12 @@ def test_the_dollar_cap_refuses_before_any_call(lm, route):
     turn_on(lm, *ROUTES, capUsd=1)
     lm.llm.reply = GOODS[route]
     others = [r for r in ROUTES if r != route]
-    for r in others:   # spend 1.2 $ on the two others (the cap is the month's, for every function)
+    for r in others[:1]:   # one call of another function: 0.6 $ spent, and the guard takes the largest last cost of any function (0.6 $)
         lm.llm.reply = GOODS[r]
         assert rpost(lm, r).json()["result"] == "done"
     lm.llm.reply = GOODS[route]
     out = rpost(lm, route).json()
-    assert (out["result"], out["reason"], out["cap"]) == ("refused", "cap_reached", "usd") and len(lm.llm.calls) == 2
+    assert (out["result"], out["reason"], out["cap"]) == ("refused", "cap_reached", "usd") and len(lm.llm.calls) == 1
 
 
 @pytest.mark.parametrize("route", ROUTES)

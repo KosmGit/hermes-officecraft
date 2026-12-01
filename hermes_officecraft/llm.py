@@ -1119,7 +1119,7 @@ class Engine:
         self._reserved: dict[str, float] = {lane: 0.0 for lane in LANES}   # worst cost of a priced call in flight, per lane
         self._state = threading.RLock()    # read-modify-write of the stored state
         self._owed: list[dict] = []        # calls made whose count could not be written (the ledger was unreadable right after them): added to the next good read
-        self._answers: OrderedDict[str, dict] = OrderedDict()
+        self._answers: OrderedDict[tuple[str, str], dict] = OrderedDict()
         self._drafts: dict[str, dict] = {}   # { feature: draft } kept in memory only, 30 minutes (``DRAFT_TTL_S``), never in the stored state
         self._thoughts: dict[str, dict] = {}   # { profile: {text, at, hash} }, in memory only
         self._last_thoughts_at = 0.0
@@ -1285,20 +1285,21 @@ class Engine:
         """Answer one route. Every business decision is HTTP 200; ``busy`` is 409. The answer to an id already seen is
         replayed and nothing is called again."""
         call_id = body.id
+        key = (feature, call_id)   # an id answered on another function is not this function's answer
         with self._state:
-            if call_id in self._answers:
-                return 200, self._replay(self._answers[call_id])
+            if key in self._answers:
+                return 200, self._replay(self._answers[key])
         answer = self._run(feature, body)
         status = 409 if answer.get("reason") == "busy" else 200
         if status == 200:
             with self._state:
                 # a draft's content is not kept with the replay (a SOUL must not outlive its draft): ``_replay`` puts it back while it is kept
-                self._remember(call_id, {k: v for k, v in answer.items() if k != "fiche"} if feature in DRAFTS and answer.get("result") == "done" else answer)
+                self._remember(key, {k: v for k, v in answer.items() if k != "fiche"} if feature in DRAFTS and answer.get("result") == "done" else answer)
         return status, answer
 
-    def _remember(self, call_id: str, answer: dict) -> None:
+    def _remember(self, key: tuple[str, str], answer: dict) -> None:
         """Keep the answer of an id for replay, the oldest ones leaving past ``REMEMBERED``. Caller holds ``_state``."""
-        self._answers[call_id] = answer
+        self._answers[key] = answer
         while len(self._answers) > REMEMBERED:
             self._answers.popitem(last=False)
 
@@ -1376,7 +1377,8 @@ class Engine:
 
     def _unpriced_caps(self, feature: str, settings: dict, price: Optional[dict]) -> None:
         spend = self._ledger_or_refuse()
-        last_cost = (spend["last"].get(feature) or {}).get("usd") or 0.0
+        # the largest known estimate of any function: the next call of this one may cost what the dearest of them did
+        last_cost = max((e.get("usd") or 0.0 for e in spend["last"].values()), default=0.0)
         if price is None and (spend["usd"] >= settings["capUsd"] or spend["usd"] + last_cost > settings["capUsd"]):
             raise Refusal("cap_reached", cap="usd")
         if spend["unpriced"] >= settings["callCap"]:
@@ -1455,8 +1457,12 @@ class Engine:
             priced = _priced(usd, status)
             if priced:
                 spent.append(usd)
-            self._record(feature, now, usd=usd if priced else None, status=status, model=getattr(result, "model", None),
-                         provider=getattr(result, "provider", None), priced=priced)
+            # a call that succeeded on a route with a known price but whose cost came back unknown is booked at the worst cost reserved
+            # for it (as a failed call is), so that unknown costs cannot walk past the dollar cap; the cost shown for the call stays unknown
+            worst = self._reserved.get(route["lane"]) or 0.0
+            booked = not priced and route["via"] == "model" and worst > 0
+            self._record(feature, now, usd=worst if booked else usd if priced else None, status=status, model=getattr(result, "model", None),
+                         provider=getattr(result, "provider", None), priced=priced or booked)
             fiche = getattr(self, "_accept_" + feature)(getattr(result, "parsed", None), ctx, now, getattr(result, "model", None))
             if isinstance(fiche, TooLong):
                 if retried:
@@ -1573,22 +1579,22 @@ class Engine:
     def reset_decor(self, body: IdIn) -> tuple[int, dict]:
         """Back to the original decor: no model, works whatever the switches say."""
         with self._state:
-            if body.id in self._answers:
-                return 200, self._answers[body.id]
+            if ("decor.reset", body.id) in self._answers:
+                return 200, self._answers[("decor.reset", body.id)]
             f = self.fiches()
             f["decor"] = None
             f["decorPending"] = None
             self._save_fiches(f)
             answer = self._answer(body.id, "decor", "done", extra={"reset": True})
-            self._remember(body.id, answer)
+            self._remember(("decor.reset", body.id), answer)
         return 200, answer
 
     def resolve_decor(self, body: ResolveIn) -> tuple[int, dict]:
         """The style that came back (kept in ``decorPending``) is applied or ignored by a click: no model, works whatever the switches say.
         Nothing changes in the office without « apply »."""
         with self._state:
-            if body.id in self._answers:
-                return 200, self._answers[body.id]
+            if ("decor.resolve", body.id) in self._answers:
+                return 200, self._answers[("decor.resolve", body.id)]
             f = self.fiches()
             pending = f.get("decorPending")
             if body.choice == "apply" and pending:
@@ -1596,7 +1602,7 @@ class Engine:
             f["decorPending"] = None
             self._save_fiches(f)
             answer = self._answer(body.id, "decor", "done", extra={"resolved": body.choice if pending else "none"})
-            self._remember(body.id, answer)
+            self._remember(("decor.resolve", body.id), answer)
         return 200, answer
 
     # -- outfits
