@@ -95,7 +95,7 @@ hermes gateway restart
   <tr>
     <td><img src="docs/images/recruit.webp" alt="The Recruit window: identity with a live character preview and the bot types, then the model and provider list."></td>
     <td valign="middle">
-      <h3>🧑‍💼 Recruit a bot</h3>
+      <h3>🤝 Recruit a bot</h3>
       Name it, say what it takes and what it delivers, pick one of 22 bot types and a model. The character is drawn as you type, and joins the common room once Hermes has created the profile.
     </td>
   </tr>

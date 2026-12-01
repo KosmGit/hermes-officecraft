@@ -32,6 +32,8 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Installing from Git no longer stops on Hermes' security scan: a joined emoji in a README heading carried an invisible character,
+  which the scan rates as a risk (verdict "caution", install asked for `--force`).
 - A span or an age just under an hour (59 min 30 s to 59 min 59 s) reads « 1 h », no longer « 60 min ».
 - Usage by day: where the clocks go forward at midnight, the first hour of every past day is in its bar on the day of the change.
 - An agent whose last activity is in the future (a clock set back) is no longer shown as working or active.

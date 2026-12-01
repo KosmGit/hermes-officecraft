@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync, statSync, readdirSync } from 'node:fs'
 import { test } from 'node:test'
+import { fileURLToPath } from 'node:url'
 import { deliveryProblems, parsePluginYaml, registeredHooks, siblingImports } from './helpers/delivery-guard.mjs'
 
 // ===== delivery =====
@@ -136,6 +137,16 @@ const name = c => `U+${c.codePointAt(0).toString(16).toUpperCase().padStart(4, '
 
 test('desktop/plugin.js carries no literal invisible character (the scanner rates each one HIGH → caution)', () => {
   assert.deepEqual(invisibleIn(readFileSync(bundlePath, 'utf8')).map(name), [])
+})
+
+// The scanner reads the whole shipped tree, not only the bundle: a joined emoji in a README heading (person +
+// U+200D + briefcase) was enough to turn the verdict to `caution`. Tests keep their hostile payloads on purpose.
+test('no shipped file outside tests/ carries a literal invisible character (README emoji included)', () => {
+  const files = execFileSync('git', ['ls-files'], { cwd: fileURLToPath(new URL('../../', import.meta.url)), encoding: 'utf8' }).split('\n')
+    .filter(f => f && !f.startsWith('tests/') && !/\.(png|webp|gif|jpg)$/.test(f))
+  const found = files.flatMap(f => readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8').split('\n')
+    .flatMap((line, i) => invisibleIn(line).map(c => `${f}:${i + 1} ${name(c)}`)))
+  assert.deepEqual(found, [])
 })
 
 test('…and the reader above does see one when it is there (the check cannot rot into a test that never fails)', () => {
