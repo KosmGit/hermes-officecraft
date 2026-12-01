@@ -30,7 +30,7 @@ log = logging.getLogger(__name__)
 
 MAX_WINDOW_S = 7 * 86_400
 FUTURE_SLACK_S = 60
-LIMITS = {"facts": 5000, "runs": 2000, "sessions": 2000, "crons": 1000, "orders": 500}
+LIMITS = {"facts": 5000, "runs": 2000, "sessions": 2000, "crons": 1000, "orders": 500, "silences": 1000}
 TITLE_MAX = 120
 SILENCE_S = 300   # five minutes without a sign of life
 BOARD_TIMEOUT_S = 1.0
@@ -370,7 +370,7 @@ def _truncate(body: dict) -> Optional[dict]:
     cuts = []
     lists = {"facts": [(f, f[0]) for b in body["boards"] for f in b["facts"]], "runs": [(r, r["start"]) for b in body["boards"] for r in b["runs"]],
              "sessions": [(s, s[2]) for s in body["sessions"]], "crons": [(c, c[2]) for c in body["crons"]],
-             "orders": [(o, o[0]) for o in body["orders"]]}
+             "orders": [(o, o[0]) for o in body["orders"]], "silences": [(s, s[2]) for b in body["boards"] for s in b["silences"]]}
     for key, items in lists.items():
         stamps = sorted(ts for _, ts in items)
         if len(stamps) > LIMITS[key]:
@@ -394,6 +394,9 @@ def read_replay(boards: Iterable[tuple[str, Path]], homes: list[tuple[str, Path]
     """The body of ``GET /replay`` (``ok`` / ``at`` / ``partial`` are added by the route)."""
     now = time.time() if now is None else now
     budget = usage.Budget(budget_s)
+    over = {name for name, _ in homes[usage.MAX_PROFILES:]}   # profiles past the bound: not read, and said (partial)
+    if over:
+        snapshot.flag("profiles", "unreadable")
     homes = homes[:usage.MAX_PROFILES]
     home_of = dict(homes)
 
@@ -413,7 +416,7 @@ def read_replay(boards: Iterable[tuple[str, Path]], homes: list[tuple[str, Path]
                             "unreadable": "store_unreadable"}.get(reason or "", "no_calls"))
         for r in runs:   # a run of a profile that does not exist here (deleted) has nowhere to look
             if r["id"] in sessions_of_run and r["id"] not in out:
-                out[r["id"]] = (None, "no_store")
+                out[r["id"]] = (None, "store_unreadable" if r["profile"] in over else "no_store")
         return out
 
     out_boards = []

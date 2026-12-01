@@ -348,6 +348,8 @@ def read_usage(homes: list[tuple[str, Path]], frm: int, to: int, *, prices: Opti
     """The body of ``GET /usage`` (without ``ok`` / ``at`` / ``partial``, added by the route)."""
     budget = Budget(budget_s)
     profiles, routes = [], {}
+    if len(homes) > MAX_PROFILES:
+        snapshot.flag("profiles", "unreadable")   # the profiles past the bound are not read: said, not dropped in silence
     for name, home in homes[:MAX_PROFILES]:
         entry, found = read_profile_usage(name, home, frm, to, budget=budget, prices=prices)
         profiles.append(entry)

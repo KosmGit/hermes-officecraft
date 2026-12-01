@@ -97,22 +97,29 @@ _audit_lock = threading.Lock()        # one journal line of the page at a time
 _load_lock = threading.Lock()         # the journal is read once, and whoever arrives meanwhile waits for the table
 _seen: "OrderedDict[str, dict]" = OrderedDict()   # id -> the answer given (without `replayed`)
 _journal_loaded = False
+_evicted = False                  # an id has left the table (or the journal holds more than the table can): a miss is looked up in the journal
+_inflight: dict[str, tuple] = {}  # id -> (verb, board, task) of the order being executed
+LOOKUP = 5000                     # how many journal lines an id that left the table is looked up in
 
 
 def reset() -> None:
     """Forget the in-memory replay table (tests, and nothing else)."""
-    global _journal_loaded
+    global _journal_loaded, _evicted
     with _state_lock:
         _seen.clear()
+        _inflight.clear()
         _journal_loaded = False
+        _evicted = False
 
 
 def _remember(answer: dict) -> None:
+    global _evicted
     with _state_lock:
         _seen[answer["id"]] = answer
         _seen.move_to_end(answer["id"])
         while len(_seen) > REMEMBERED:
             _seen.popitem(last=False)
+            _evicted = True
 
 
 def _answer_from_journal(entry: dict) -> dict:
@@ -136,7 +143,7 @@ def _load_journal() -> None:
     does nothing). A journal that cannot be read leaves the table empty and says so in the log.
     The whole load is ONE step under ``_load_lock`` and the flag is set once the table is filled: a request that arrives while the
     journal is being read waits here, it does not find an empty table and run an order the journal already holds."""
-    global _journal_loaded
+    global _journal_loaded, _evicted
     if _journal_loaded:
         return
     with _load_lock:
@@ -150,12 +157,22 @@ def _load_journal() -> None:
         with _state_lock:
             for entry in reversed(entries):   # oldest first, so the newest ends last
                 _seen.setdefault(entry["id"], _answer_from_journal(entry))
+            _evicted = len(entries) >= REMEMBERED   # a full read: the journal may hold older ids than the table
             _journal_loaded = True
 
 
 def _replayed(order_id: str, verb: str, board: Optional[str], task: Optional[str]) -> Optional[dict]:
     with _state_lock:
         known = _seen.get(order_id)
+        look = known is None and _evicted
+    if look:   # an id that left the table is still in the journal: it must not run twice
+        try:
+            for entry in audit.read_tail(LOOKUP, cap=LOOKUP):
+                if entry["id"] == order_id:
+                    known = _answer_from_journal(entry)
+                    break
+        except Exception as exc:   # noqa: BLE001 - the guard degrades to memory only
+            log.warning("hermes-officecraft journal not searched: %s", type(exc).__name__)
     if known is None:
         return None
     if (known.get("verb"), known.get("board"), known.get("task")) != (verb, board, task):
@@ -253,12 +270,19 @@ def run_order(order: OrderIn) -> tuple[int, dict]:
     if again is not None:
         return (409 if again.get("reason") == "id_conflict" else 200), again
     if not _run_lock.acquire(blocking=False):
+        with _state_lock:
+            running = _inflight.get(order.id)
+        if running == (order.verb, order.board, order.task):   # the same order again (a retry, a double click), not another one
+            return 409, {"ok": False, "id": order.id, "verb": order.verb, "board": order.board, "task": order.task,
+                         "risk": RISK[order.verb], "result": "in_progress", "reason": "in_progress"}
         return 409, {"ok": False, "id": order.id, "verb": order.verb, "board": order.board, "task": order.task,
                      "risk": RISK[order.verb], "result": "busy"}
     try:
         again = _replayed(order.id, order.verb, order.board, order.task)   # a twin that finished while we waited for the lock
         if again is not None:
             return (409 if again.get("reason") == "id_conflict" else 200), again
+        with _state_lock:
+            _inflight[order.id] = (order.verb, order.board, order.task)
         try:
             result, reason, before, after = _execute(order)
         except Exception as exc:   # noqa: BLE001 - Hermes refused (fence, locked database...): said as a code, details in the log
@@ -284,6 +308,8 @@ def run_order(order: OrderIn) -> tuple[int, dict]:
         _remember(answer)
         return 200, answer
     finally:
+        with _state_lock:
+            _inflight.pop(order.id, None)
         _run_lock.release()
 
 

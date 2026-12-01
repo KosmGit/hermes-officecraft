@@ -15,9 +15,11 @@ are testable without Hermes; ``hermes_*`` helpers import Hermes lazily.
 
 from __future__ import annotations
 
+import importlib
 import itertools
 import json
 import logging
+import math
 import sqlite3
 import re
 import threading
@@ -273,7 +275,8 @@ def read_board(db_path: Path, slug: str, *, created_at: Any = None, history: boo
     board: dict = {"slug": slug, "createdAt": iso_to_epoch(created_at), "tasks": [], "runs": [], "events": []}
     source = f"kanban:{_safe(slug)}"
     if not Path(db_path).is_file():
-        flag(source, "missing")
+        if slug != "default":   # the implicit ``default`` board has no database until a card is made: that is not a damaged read
+            flag(source, "missing")
         return board
     con = _ro(Path(db_path))
     try:
@@ -284,7 +287,7 @@ def read_board(db_path: Path, slug: str, *, created_at: Any = None, history: boo
             return board
         guards: list = []   # (card, campaign id) of the guards of Officecraft; the key itself is never served
         every_key: list[str] = []
-        for row in con.execute(f"SELECT {', '.join(cols)} FROM tasks WHERE status != 'archived' ORDER BY created_at, id"):
+        for row in con.execute(f"SELECT {', '.join(cols)} FROM tasks WHERE status != 'archived' ORDER BY {'created_at, ' if 'created_at' in have else ''}id"):
             r = dict(zip(cols, row))
             board["tasks"].append({
                 "id": r["id"], "title": _title(r.get("title")), "status": r["status"], "assignee": _name(r.get("assignee")),
@@ -343,7 +346,7 @@ def hermes_boards(*, history: bool = True, reasons: bool = False, links: bool = 
     for meta in list_boards(include_archived=False):
         try:
             out.append(read_board(Path(meta["db_path"]), meta["slug"], created_at=meta.get("created_at"), history=history, reasons=reasons, links=links))
-        except sqlite3.Error as exc:
+        except Exception as exc:   # noqa: BLE001 - sqlite3.Error, but also what one damaged row raises (OverflowError, RecursionError...)
             # a board being migrated, locked or damaged: skipped this round (never fails the whole read), and said
             flag(f"kanban:{_safe(meta['slug'])}", classify(exc))
     # The implicit ``default`` board always exists in list_boards; hide it while it holds nothing.
@@ -460,13 +463,18 @@ def hermes_notify_extras() -> list[dict]:
 
 
 # ---------------------------------------------------------------- ops
+def _is_count(value: Any) -> bool:
+    """A whole, non-negative number (not a bool, not NaN / Inf, not a container): what a counter of the state files must be."""
+    return isinstance(value, int) and not isinstance(value, bool) and value >= 0 or isinstance(value, float) and math.isfinite(value) and value >= 0 and value == int(value)
+
+
 def read_gateway(state_file: Path) -> Optional[dict]:
     g = _read_json(state_file, "gateway", absent_ok=False)
     if not isinstance(g, dict):
         return None
     platforms: dict = g["platforms"] if isinstance(g.get("platforms"), dict) else {}
     return {"state": g.get("gateway_state"), "updatedAt": iso_to_epoch(g.get("updated_at")),
-            "activeAgents": g.get("active_agents"),
+            "activeAgents": g["active_agents"] if _is_count(g.get("active_agents")) else None,
             "platforms": [{"name": str(n), "state": (v or {}).get("state"), "needsAttention": bool((v or {}).get("needs_attention"))}
                           for n, v in platforms.items() if isinstance(v, dict) or v is None]}
 
@@ -542,6 +550,9 @@ def read_crons(jobs_file: Path, profile: str) -> list[dict]:
         if not isinstance(j, dict):
             continue
         c = {k: j.get(k) for k in CRON_FIELDS}
+        c["enabled"] = c["enabled"] if isinstance(c["enabled"], bool) else None   # a value of another type is not a state
+        c["last_status"] = printable(c["last_status"])[:MODEL_NAME_MAX] or None
+        c["failure_streak"] = int(c["failure_streak"]) if _is_count(c["failure_streak"]) else None
         c["name"] = _cron_name(j)
         c["schedule_display"] = _cron_schedule_display(j)
         for k in ("last_run_at", "next_run_at", "paused_at"):
@@ -935,14 +946,16 @@ def read_bot_sessions(db_path: Path, denied: Callable[[dict], bool], *, timeout:
 def listing_sources() -> frozenset[str]:
     """Sources Hermes hides from every human session picker (kanban workers, tools, one-shot runs).
 
-    Read from Hermes's public constant ``hermes_state_sessions.INTERNAL_LISTING_SOURCES`` (the same one
+    Read from Hermes's public constant ``persistence.conversation.sessions.INTERNAL_LISTING_SOURCES`` (``hermes_state_sessions`` before) (the same one
     ``tui_gateway.methods_session._denied_source`` is built on); when it moves or disappears, the literal
     below (its value on the verified base) is used instead of failing the whole ``/history``."""
-    try:
-        from hermes_state_sessions import INTERNAL_LISTING_SOURCES
-        return frozenset(str(s).strip().lower() for s in INTERNAL_LISTING_SOURCES)
-    except Exception:   # noqa: BLE001 - ImportError, or a renamed/reshaped constant
-        return frozenset(INTERNAL_LISTING_FALLBACK)
+    for module in ("persistence.conversation.sessions", "hermes_state_sessions"):   # where Hermes keeps it now, then where it was
+        try:
+            found = importlib.import_module(module).INTERNAL_LISTING_SOURCES
+            return frozenset(str(s).strip().lower() for s in found)
+        except Exception:   # noqa: BLE001, S112 - ImportError, or a renamed/reshaped constant: try the next place
+            continue
+    return frozenset(INTERNAL_LISTING_FALLBACK)
 
 
 def listing_denied(row: dict) -> bool:

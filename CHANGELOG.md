@@ -30,6 +30,18 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Live read: a board whose rows raise anything other than a database error (an infinite date, a deeply nested payload) is skipped and
+  flagged as partial like a locked one, instead of emptying every board of `/live`; a board whose cards table has no `created_at`
+  column is read; the implicit `default` board without a database yet is no longer flagged as a partial read at every refresh.
+- Internal listing sources are read from where Hermes keeps them now, then from the older module, then from the built-in list.
+- Gateway and cron fields (`activeAgents`, `enabled`, `last_status`, `failure_streak`) are served only when they have the expected type.
+- The plugin says in the log which hook Hermes refused to register, and the other hooks are still registered.
+- Orders: an order id that left the in-memory replay table is looked up in the journal before it runs again, and the same order sent
+  again while it is running gets `in_progress` instead of `busy`.
+- Usage and replay: profiles past the 30th are flagged as partial (replay runs are no longer labelled `no_store`), and the replay's
+  silences are bounded like its other lists.
+- Notifications: the gateway's last sign of life is refreshed even while no recipient can be listed, so the "was stopped" message dates
+  the stop from the real last pass.
 - Trophy “On time”: a run that carries no card id (a board whose runs table has none) is no longer taken for a new attempt of an already-run card, so it no longer breaks the series.
 - Agent sheet, “Revise the description”: the revision stays available after the Agent tab is closed (tab change, closed drawer, folded panel); it is dropped only on Apply (even when the tab was closed during the undo window, so it is never offered again for a revision already applied) or Ignore.
 - Narrow view: Escape closes the side drawer by the same rule as the dialogs, so an Escape that ends an input-method composition, carries a modifier or was already handled by a field no longer closes it.

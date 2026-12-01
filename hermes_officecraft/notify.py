@@ -692,7 +692,12 @@ class Notifier:
         absent = frozenset(r for t in enabled for r in routes[t] if r not in known)
         reachable = {t for t in enabled if any(r in known for r in routes[t])}
         if not reachable:
-            return None   # nobody to tell at this pass: nothing is read, nothing is forgotten
+            # nobody to tell at this pass: nothing is read, nothing is forgotten. Only the sign of life is kept fresh, or a stop
+            # would be dated from the last pass that had a recipient
+            self._gateway_return(state, enabled, now)
+            if "gateway" in enabled:
+                self._save(store, state)
+            return None
         boards, ops = self.read()
         self._gateway_return(state, enabled, now)
         extra = self.extras(boards, reachable) or {}

@@ -10,6 +10,7 @@ switches a notification type on in the settings.
 
 import importlib
 import importlib.util
+import logging
 import sys
 from pathlib import Path
 
@@ -35,11 +36,16 @@ def _notifier():
 def register(ctx):
     try:
         notifier = _notifier()
-        ctx.register_hook("on_kanban_dispatch_tick", notifier.on_tick)
-        ctx.register_hook("pre_approval_request", notifier.on_approval)
-        ctx.register_hook("post_approval_response", notifier.on_approval_done)
-    except Exception:   # noqa: BLE001 - a plugin that cannot hook must still load (the routes and the desktop half work)
-        pass
+        hooks = (("on_kanban_dispatch_tick", notifier.on_tick), ("pre_approval_request", notifier.on_approval),
+                 ("post_approval_response", notifier.on_approval_done))
+    except Exception as exc:   # noqa: BLE001 - a plugin that cannot hook must still load (the routes and the desktop half work)
+        logging.getLogger(__name__).warning("hermes-officecraft notifier not loaded: %s", type(exc).__name__)
+        hooks = ()
+    for name, hook in hooks:   # one hook that Hermes refuses does not cost the others
+        try:
+            ctx.register_hook(name, hook)
+        except Exception as exc:   # noqa: BLE001 - said (the class only), never fatal
+            logging.getLogger(__name__).warning("hermes-officecraft hook %s not registered: %s", name, type(exc).__name__)
     # LLM functions: the auxiliary task `officecraft` (the user picks its model in Settings -> Models ->
     # Auxiliary; Hermes writes that choice, never this plugin) and `ctx.llm`, which exists on the agent side only and is
     # handed to the module the routes share. Nothing is called here: every function is OFF until the user switches it on.
