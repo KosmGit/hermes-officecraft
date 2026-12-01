@@ -2,7 +2,7 @@
 # with no change in the repository. Bump them on purpose, then run `pytest -q tests/python`.
 fastapi==0.162.2
 starlette==1.10.0
-httpx==0.28.1
+httpx==0.29.0
 pytest==9.2.0
 pyyaml==6.0.3
 
