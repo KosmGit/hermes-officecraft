@@ -6,6 +6,7 @@
  * session paths and previews never reach this module. Skills are name + category only, never a description.
  */
 import { quietCards, runningCards } from './cards.js'
+import { dict } from './dict.js'
 import { codeRef } from './hud.js'
 import { cardModel, modelText, pinOf } from './models.js'
 import { lastTouch, oneLine } from './util.js'
@@ -254,7 +255,7 @@ export function inboxView(cards, approvals, max = INBOX_MAX) {
   return { approvals: shownApprovals, cards: shownCards, more: total - shownApprovals.length - shownCards.length, total }
 }
 
-const PROGRESS_RANK = { done: 0, running: 1, review: 1, blocked: 2 }   // everything else (to do, ready, triage, scheduled) is 3
+const PROGRESS_RANK = dict({ done: 0, running: 1, review: 1, blocked: 2 })   // everything else (to do, ready, triage, scheduled) is 3
 
 /** The strip of a project's cards in the order of the work's progress: done, running, blocked, to do (stable inside each group). */
 export const byProgress = queue => queue.map((q, i) => [q, i]).sort((a, b) => (PROGRESS_RANK[a[0].status] ?? 3) - (PROGRESS_RANK[b[0].status] ?? 3) || a[1] - b[1]).map(([q]) => q)

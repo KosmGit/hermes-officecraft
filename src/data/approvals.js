@@ -2,7 +2,7 @@ import { useQuery } from '@hermes/plugin-sdk'
 import { useEffect, useState } from 'react'
 
 import { PLUGIN_ID } from '../constants.js'
-import { approvalsReducer, auditBody, emptyApprovals, pendingView, readLiveSessions, readRespond, requestStamp, sessionGone, sessionsToRead, withProfile } from '../core/approvals.js'
+import { requestIdOf, approvalsReducer, auditBody, emptyApprovals, pendingView, readLiveSessions, readRespond, requestStamp, sessionGone, sessionsToRead, withProfile } from '../core/approvals.js'
 import { classifyError } from '../core/orders.js'
 import { safeRequest } from './rpc.js'
 
@@ -41,7 +41,7 @@ export function initApprovals(ctx) {
   })
   ctx.onEvent('approval.settled', event => {
     const p = event?.payload
-    dispatchApprovals({ type: 'settled', sessionId: event?.session_id, requestId: p?.request_id ?? p?.prompt_id })
+    dispatchApprovals({ type: 'settled', sessionId: event?.session_id, requestId: requestIdOf(p) })
   })
 }
 
@@ -50,7 +50,7 @@ export async function readPending(sessionId, profile = '') {
   const res = await safeRequest('approval.pending', withProfile({ session_id: sessionId }, profile))
   if (res.ok && Array.isArray(res.data?.approvals)) {
     dispatchApprovals({ type: 'snapshot', sessionId, rows: res.data.approvals, nowMs: Date.now() })
-    return res.data.approvals.map(r => String(r?.request_id ?? r?.prompt_id ?? ''))
+    return res.data.approvals.map(requestIdOf)
   }
   dispatchApprovals({ type: 'unreadable', sessionId, gone: sessionGone(res.error) })
   return null
@@ -98,11 +98,13 @@ export async function audit(ctx, order, answer, request = null) {
   }
 }
 
+let round = 0
+
 async function readRound() {
   const live = await safeRequest('session.active_list', {})
   const { waiting, titles } = live.ok ? readLiveSessions(live.data) : { waiting: [], titles: {} }
   if (live.ok) dispatchApprovals({ type: 'titles', titles })
-  const sessions = sessionsToRead(state, waiting)
+  const sessions = sessionsToRead(state, waiting, round++)
   await Promise.all(sessions.map(s => readPending(s.sessionId, s.profile)))
   return { sessions: sessions.length, at: Date.now() }
 }

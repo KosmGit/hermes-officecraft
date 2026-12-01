@@ -21,6 +21,7 @@
 import { STALE_AFTER_MS, quietCards, runningCards } from './cards.js'
 import { isGatewayDegraded, isGatewayDown, isGatewayUp } from './gateway.js'
 import { queuedState, toLinks, waitIndex, waitingByBot } from './queue.js'
+import { dict } from './dict.js'
 import { toMs } from './time.js'
 import { cutWords, lastTouch, num, oneLine, str } from './util.js'
 
@@ -53,7 +54,7 @@ export function toBoard(raw) {
       // characters of its id) and, on the head guard, `campaignSize` (the campaign's cards that are not archived). Nothing else is read.
       ...(t.guard === true ? { guard: true, head: t.head === true, campaign: str(t.campaign).slice(0, 8) || null, campaignSize: Number.isInteger(t.campaignSize) && t.campaignSize >= 0 ? t.campaignSize : null } : {})
     }))
-  const counts = {}
+  const counts = dict()
   for (const t of tasks) counts[t.status] = (counts[t.status] || 0) + 1
   const open = tasks.filter(t => !DONE.has(t.status))
   return {

@@ -465,8 +465,8 @@ export function LintPanel({ A, cardCount }) {
             <>
               {v.findings.length ? (
                 <ul className="oc-lm-fl" aria-label={t('llm.lint.title')}>
-                  {v.findings.map(f => (
-                    <li key={`${f.ref}:${f.kind}:${f.text}`}>
+                  {v.findings.map((f, i) => (
+                    <li key={`${i}:${f.ref}:${f.kind}:${f.text}`}>
                       <button type="button" className={`oc-lm-lf ${f.severity}`} data-lf={f.ref} data-sev={f.severity} aria-pressed={l.selected === f.ref}
                         aria-label={t('llm.lint.aria', [t(`llm.lint.sev.${f.severity}`), f.code, t(`llm.lint.kind.${f.kind}`)].join(', '), f.text)} onClick={() => l.pick(f.ref)}>
                         <span className="lft"><span className="sev"><Icon name={SEV[f.severity]} size={12} />{t(`llm.lint.sev.${f.severity}`)}</span><span className="code oc-mono">{f.code}</span><span className="kd">{t(`llm.lint.kind.${f.kind}`)}</span></span>

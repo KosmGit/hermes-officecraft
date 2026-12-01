@@ -56,8 +56,9 @@ test('a running card is silent only AFTER the silence threshold (5 min pile is n
   assert.equal(withRunning(NOW - STALE_AFTER_MS - 1000).silentMs, STALE_AFTER_MS + 1000)
 })
 
-test('formatSpan: 59 min 59 s stays in minutes, 3600 s is « 1 h 00 »', () => {
-  assert.equal(formatSpan(3_599_000), '60 min')
+test('formatSpan: 59 min 29 s stays in minutes, 59 min 30 s and 3600 s are « 1 h 00 »', () => {
+  assert.equal(formatSpan(3_569_000), '59 min')
+  assert.equal(formatSpan(3_599_000), '1 h 00')
   assert.equal(formatSpan(3_600_000), '1 h 00')
   assert.equal(formatSpan(3_660_000), '1 h 01')
   assert.equal(formatSpan(60_000), '1 min')

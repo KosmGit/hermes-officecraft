@@ -159,11 +159,11 @@ function Quota({ quota, query, t, usage }) {
   const read = clockLabel(query.data.atMs, t.lang, { day: false })
   return (
     <div data-usage-quota={quota.groups.length ? 'ok' : 'absent'}>
-      {quota.groups.map(g => (
-        <div key={`${g.providers.join(',')}-${g.account ?? ''}`} className="oc-us-quota" data-quota-group={g.providers.join(',')}>
+      {quota.groups.map((g, gi) => (
+        <div key={`${gi}:${g.providers.join(',')}-${g.account ?? ''}`} className="oc-us-quota" data-quota-group={g.providers.join(',')}>
           <p className="oc-us-qhead"><b>{g.account ?? g.providers.join(' · ')}</b>{g.account ? <span className="oc-faint"> {g.providers.join(' · ')}</span> : null}</p>
-          {g.windows.map(w => (
-            <div key={w.label} className="oc-us-gauge" data-quota-window={w.label} data-percent={w.usedPercent}>
+          {g.windows.map((w, wi) => (
+            <div key={`${wi}:${w.label}`} className="oc-us-gauge" data-quota-window={w.label} data-percent={w.usedPercent}>
               <svg viewBox="0 0 44 44" className="oc-us-ring" role="img" aria-label={t('usage.quota.gauge', w.label, percentLabel(w.usedPercent))} data-level={w.usedPercent >= 90 ? 'high' : w.usedPercent >= 70 ? 'mid' : 'low'}>
                 <circle cx="22" cy="22" r="18" className="r-track" />
                 <circle cx="22" cy="22" r="18" className="r-fill" pathLength="100" strokeDasharray={`${Math.max(1, Math.min(100, w.usedPercent))} 100`} transform="rotate(-90 22 22)" />

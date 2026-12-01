@@ -118,9 +118,11 @@ export function toPartial(raw) {
   const out = []
   for (const p of raw) {
     const source = str(p?.source)
-    if (!PARTIAL_SOURCE.test(source) || seen.has(`${source}/${str(p?.reason)}`)) continue
-    seen.add(`${source}/${str(p?.reason)}`)
-    out.push({ source, reason: PARTIAL_REASONS.includes(p.reason) ? p.reason : 'unreadable' })
+    if (!PARTIAL_SOURCE.test(source)) continue
+    const reason = PARTIAL_REASONS.includes(p.reason) ? p.reason : 'unreadable'   // normalised before the key: two unknown reasons are one
+    if (seen.has(`${source}/${reason}`)) continue
+    seen.add(`${source}/${reason}`)
+    out.push({ source, reason })
     if (out.length >= PARTIAL_MAX) break
   }
   return out

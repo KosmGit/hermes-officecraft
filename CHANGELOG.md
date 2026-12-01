@@ -30,6 +30,14 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- A span or an age just under an hour (59 min 30 s to 59 min 59 s) reads « 1 h », no longer « 60 min ».
+- Usage by day: where the clocks go forward at midnight, the first hour of every past day is in its bar on the day of the change.
+- An agent whose last activity is in the future (a clock set back) is no longer shown as working or active.
+- A card status named like a member of Object (`constructor`, `toString`) no longer breaks the count of a board or the order of a project's cards.
+- The « partial » chip lists a source once when it reports several unknown reasons.
+- Approvals: the page reads a request's id by one rule (trimmed, `request_id` else `prompt_id`) when it stores it and when it checks it is gone, so « no longer pending (verified) » is not said of a request still waiting.
+- Approvals: with more than 10 sessions holding a request, each round reads the next sessions; none is left unread.
+- No more duplicate list keys in the description revision, the campaign checks and the usage quota gauges.
 - Live read: a board whose rows raise anything other than a database error (an infinite date, a deeply nested payload) is skipped and
   flagged as partial like a locked one, instead of emptying every board of `/live`; a board whose cards table has no `created_at`
   column is read; the implicit `default` board without a database yet is no longer flagged as a partial read at every refresh.

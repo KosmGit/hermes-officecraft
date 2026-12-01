@@ -126,7 +126,7 @@ export function DescriptionRow({ agent, description, cut = false, isDefault, ord
             {rev.changes.length ? (
               <div className="oc-lm-ba">
                 <span className="k">{t('llm.revise.why')}</span>
-                <ul className="oc-lm-why" data-revise-why>{rev.changes.map(c => <li key={c}>{c}</li>)}</ul>
+                <ul className="oc-lm-why" data-revise-why>{rev.changes.map((c, i) => <li key={`${i}:${c}`}>{c}</li>)}</ul>
               </div>
             ) : null}
             <div className="oc-lm-act">

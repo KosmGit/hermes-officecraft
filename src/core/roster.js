@@ -70,10 +70,13 @@ function latest(...values) {
   return nums.length ? Math.max(...nums) : null
 }
 
+/** A last activity inside the window; one in the future (a clock set back) is no proof of anything. */
+const within = (ms, nowMs, window) => Boolean(ms) && nowMs - ms >= 0 && nowMs - ms <= window
+
 export function deskState({ hasSessionFields, lastSession, workerSession }, nowMs = Date.now()) {
   if (!hasSessionFields) return 'unknown'
-  if (workerSession?.lastActiveMs && nowMs - workerSession.lastActiveMs <= WORKER_LIVE_WINDOW_MS) return 'working'
-  if (lastSession?.lastActiveMs && nowMs - lastSession.lastActiveMs <= RECENT_WINDOW_MS) return 'active'
+  if (within(workerSession?.lastActiveMs, nowMs, WORKER_LIVE_WINDOW_MS)) return 'working'
+  if (within(lastSession?.lastActiveMs, nowMs, RECENT_WINDOW_MS)) return 'active'
   if (lastSession || workerSession) return 'idle'
   return 'new'
 }

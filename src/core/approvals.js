@@ -125,11 +125,14 @@ export function choicesOf(raw) {
   return CHOICES.filter(c => allowed.has(c))
 }
 
+/** The id of a request: `request_id`, else `prompt_id`, trimmed; '' when it has none. The one rule for the store and for the re-read. */
+export const requestIdOf = raw => str(raw?.request_id).trim() || str(raw?.prompt_id).trim()
+
 /** One request as the page keeps it, or null when it has no usable identity. `raw` is an event payload or an `approval.pending` row. */
 export function normalizeRequest(raw, { sessionId, profile = '', nowMs = 0 } = {}) {
   if (!raw || typeof raw !== 'object') return null
   const sid = str(sessionId).trim()
-  const rid = str(raw.request_id).trim() || str(raw.prompt_id).trim()
+  const rid = requestIdOf(raw)
   if (!sid || !rid) return null
   const command = cleanCommand(raw.command)
   return {
@@ -256,12 +259,15 @@ export function pendingView(state, nowMs = 0) {
  * `approval.*` by it, exactly as the app's own card does), then the sessions the host says are waiting on a prompt, bounded.
  * `[{ sessionId, profile }]`.
  */
-export function sessionsToRead(state, waitingIds = []) {
+export function sessionsToRead(state, waitingIds = [], round = 0) {
   const out = []
   const has = id => out.some(s => s.sessionId === id)
   for (const r of Object.values(state.byKey)) if (!has(r.sessionId)) out.push({ sessionId: r.sessionId, profile: r.profile })
   for (const id of waitingIds) if (typeof id === 'string' && id && !has(id)) out.push({ sessionId: id, profile: '' })
-  return out.slice(0, SESSIONS_MAX)
+  if (out.length <= SESSIONS_MAX) return out
+  // more than the bound: each round reads the next slice, so that every session is read within a few rounds
+  const start = (Math.max(0, Math.trunc(round)) * SESSIONS_MAX) % out.length
+  return Array.from({ length: SESSIONS_MAX }, (_, k) => out[(start + k) % out.length])
 }
 
 /** Params of `approval.pending` / `approval.respond`: the profile only when it is known (the app sends it, `default` otherwise). */

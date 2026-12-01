@@ -108,10 +108,11 @@ function choicesOf(raw) {
   allowed.add("deny");
   return CHOICES.filter((c) => allowed.has(c));
 }
+var requestIdOf = (raw) => str(raw?.request_id).trim() || str(raw?.prompt_id).trim();
 function normalizeRequest(raw, { sessionId, profile = "", nowMs = 0 } = {}) {
   if (!raw || typeof raw !== "object") return null;
   const sid = str(sessionId).trim();
-  const rid = str(raw.request_id).trim() || str(raw.prompt_id).trim();
+  const rid = requestIdOf(raw);
   if (!sid || !rid) return null;
   const command = cleanCommand(raw.command);
   return {
@@ -208,12 +209,14 @@ function pendingView(state2, nowMs = 0) {
     ageMs: Math.max(0, nowMs - r.firstSeenMs)
   })).sort((a, b) => a.firstSeenMs - b.firstSeenMs || a.key.localeCompare(b.key, "en"));
 }
-function sessionsToRead(state2, waitingIds = []) {
+function sessionsToRead(state2, waitingIds = [], round2 = 0) {
   const out = [];
   const has = (id) => out.some((s) => s.sessionId === id);
   for (const r of Object.values(state2.byKey)) if (!has(r.sessionId)) out.push({ sessionId: r.sessionId, profile: r.profile });
   for (const id of waitingIds) if (typeof id === "string" && id && !has(id)) out.push({ sessionId: id, profile: "" });
-  return out.slice(0, SESSIONS_MAX);
+  if (out.length <= SESSIONS_MAX) return out;
+  const start = Math.max(0, Math.trunc(round2)) * SESSIONS_MAX % out.length;
+  return Array.from({ length: SESSIONS_MAX }, (_, k) => out[(start + k) % out.length]);
 }
 var withProfile = (params, profile) => profile ? { ...params, profile } : params;
 function readLiveSessions(data) {
@@ -542,14 +545,14 @@ function initApprovals(ctx) {
   });
   ctx.onEvent("approval.settled", (event) => {
     const p = event?.payload;
-    dispatchApprovals({ type: "settled", sessionId: event?.session_id, requestId: p?.request_id ?? p?.prompt_id });
+    dispatchApprovals({ type: "settled", sessionId: event?.session_id, requestId: requestIdOf(p) });
   });
 }
 async function readPending(sessionId, profile = "") {
   const res = await safeRequest("approval.pending", withProfile({ session_id: sessionId }, profile));
   if (res.ok && Array.isArray(res.data?.approvals)) {
     dispatchApprovals({ type: "snapshot", sessionId, rows: res.data.approvals, nowMs: Date.now() });
-    return res.data.approvals.map((r) => String(r?.request_id ?? r?.prompt_id ?? ""));
+    return res.data.approvals.map(requestIdOf);
   }
   dispatchApprovals({ type: "unreadable", sessionId, gone: sessionGone(res.error) });
   return null;
@@ -583,11 +586,12 @@ async function audit(ctx, order2, answer, request = null) {
     }
   }
 }
+var round = 0;
 async function readRound() {
   const live = await safeRequest("session.active_list", {});
   const { waiting, titles } = live.ok ? readLiveSessions(live.data) : { waiting: [], titles: {} };
   if (live.ok) dispatchApprovals({ type: "titles", titles });
-  const sessions = sessionsToRead(state, waiting);
+  const sessions = sessionsToRead(state, waiting, round++);
   await Promise.all(sessions.map((s) => readPending(s.sessionId, s.profile)));
   return { sessions: sessions.length, at: Date.now() };
 }
@@ -4058,9 +4062,11 @@ function toPartial(raw) {
   const out = [];
   for (const p of raw) {
     const source = str2(p?.source);
-    if (!PARTIAL_SOURCE.test(source) || seen.has(`${source}/${str2(p?.reason)}`)) continue;
-    seen.add(`${source}/${str2(p?.reason)}`);
-    out.push({ source, reason: PARTIAL_REASONS.includes(p.reason) ? p.reason : "unreadable" });
+    if (!PARTIAL_SOURCE.test(source)) continue;
+    const reason = PARTIAL_REASONS.includes(p.reason) ? p.reason : "unreadable";
+    if (seen.has(`${source}/${reason}`)) continue;
+    seen.add(`${source}/${reason}`);
+    out.push({ source, reason });
     if (out.length >= PARTIAL_MAX) break;
   }
   return out;
@@ -4358,7 +4364,7 @@ function toBoard(raw) {
     // characters of its id) and, on the head guard, `campaignSize` (the campaign's cards that are not archived). Nothing else is read.
     ...t.guard === true ? { guard: true, head: t.head === true, campaign: str2(t.campaign).slice(0, 8) || null, campaignSize: Number.isInteger(t.campaignSize) && t.campaignSize >= 0 ? t.campaignSize : null } : {}
   }));
-  const counts = {};
+  const counts = dict();
   for (const t of tasks) counts[t.status] = (counts[t.status] || 0) + 1;
   const open = tasks.filter((t) => !DONE2.has(t.status));
   return {
@@ -11601,10 +11607,11 @@ function latest(...values) {
   const nums = values.filter((v) => typeof v === "number");
   return nums.length ? Math.max(...nums) : null;
 }
+var within2 = (ms2, nowMs, window2) => Boolean(ms2) && nowMs - ms2 >= 0 && nowMs - ms2 <= window2;
 function deskState({ hasSessionFields, lastSession, workerSession }, nowMs = Date.now()) {
   if (!hasSessionFields) return "unknown";
-  if (workerSession?.lastActiveMs && nowMs - workerSession.lastActiveMs <= WORKER_LIVE_WINDOW_MS) return "working";
-  if (lastSession?.lastActiveMs && nowMs - lastSession.lastActiveMs <= RECENT_WINDOW_MS) return "active";
+  if (within2(workerSession?.lastActiveMs, nowMs, WORKER_LIVE_WINDOW_MS)) return "working";
+  if (within2(lastSession?.lastActiveMs, nowMs, RECENT_WINDOW_MS)) return "active";
   if (lastSession || workerSession) return "idle";
   return "new";
 }
@@ -11877,8 +11884,8 @@ var codeRef = (title) => {
 };
 function formatSpan(ms2) {
   const s = Math.max(0, Math.round((Number(ms2) || 0) / 1e3));
-  if (s < 3600) return `${Math.max(1, Math.round(s / 60))} min`;
   const m = Math.round(s / 60);
+  if (m < 60) return `${Math.max(1, m)} min`;
   return `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")}`;
 }
 var refOf = (t) => codeRef(t?.title) || String(t?.id || "");
@@ -12140,7 +12147,7 @@ function inboxView(cards, approvals, max = INBOX_MAX) {
   const total = cards.length + approvals.length;
   return { approvals: shownApprovals, cards: shownCards, more: total - shownApprovals.length - shownCards.length, total };
 }
-var PROGRESS_RANK = { done: 0, running: 1, review: 1, blocked: 2 };
+var PROGRESS_RANK = dict({ done: 0, running: 1, review: 1, blocked: 2 });
 var byProgress = (queue) => queue.map((q, i) => [q, i]).sort((a, b) => (PROGRESS_RANK[a[0].status] ?? 3) - (PROGRESS_RANK[b[0].status] ?? 3) || a[1] - b[1]).map(([q]) => q);
 
 // src/core/alerts.js
@@ -12198,9 +12205,10 @@ function groupRows(rows) {
 }
 function shortAge(ms2, day = "d") {
   const s = Math.max(0, Math.round((Number(ms2) || 0) / 1e3));
-  if (s < 3600) return `${Math.max(1, Math.round(s / 60))} min`;
-  if (s < 86400) return `${Math.floor(s / 3600)} h`;
-  return `${Math.floor(s / 86400)} ${day} ${Math.floor(s % 86400 / 3600)} h`;
+  const m = Math.round(s / 60);
+  if (m < 60) return `${Math.max(1, m)} min`;
+  if (m < 1440) return `${Math.floor(m / 60)} h`;
+  return `${Math.floor(m / 1440)} ${day} ${Math.floor(m % 1440 / 60)} h`;
 }
 
 // src/data/orders.js
@@ -16239,12 +16247,12 @@ function drawScene(layout2, base, model, frame = 0, opts = null) {
 // src/scene/room.js
 function geometrySig(layout2, season = null) {
   const g = gridOf(layout2, season);
-  const round = (n) => Math.round(n * 1e3) / 1e3;
+  const round2 = (n) => Math.round(n * 1e3) / 1e3;
   return JSON.stringify([
     g.nx,
     g.ny,
-    obstacles(layout2, season).map((b) => b.map(round)),
-    (layout2.lounge.spots || []).map((s) => [s.id, round(s.x), round(s.y), s.kind, s.seat])
+    obstacles(layout2, season).map((b) => b.map(round2)),
+    (layout2.lounge.spots || []).map((s) => [s.id, round2(s.x), round2(s.y), s.kind, s.seat])
   ]);
 }
 function carryOver(prev, layout2) {
@@ -18722,7 +18730,7 @@ function LintPanel({ A, cardCount }) {
       ] }) : null,
       l.cleared && !v ? /* @__PURE__ */ jsx6("small", { className: "oc-lm-note", "data-lm-cleared": true, role: "note", children: t("llm.lint.cleared") }) : null,
       v ? /* @__PURE__ */ jsxs6(Fragment3, { children: [
-        v.findings.length ? /* @__PURE__ */ jsx6("ul", { className: "oc-lm-fl", "aria-label": t("llm.lint.title"), children: v.findings.map((f) => /* @__PURE__ */ jsx6("li", { children: /* @__PURE__ */ jsxs6(
+        v.findings.length ? /* @__PURE__ */ jsx6("ul", { className: "oc-lm-fl", "aria-label": t("llm.lint.title"), children: v.findings.map((f, i) => /* @__PURE__ */ jsx6("li", { children: /* @__PURE__ */ jsxs6(
           "button",
           {
             type: "button",
@@ -18744,7 +18752,7 @@ function LintPanel({ A, cardCount }) {
               /* @__PURE__ */ jsx6("span", { className: "tx", children: f.text })
             ]
           }
-        ) }, `${f.ref}:${f.kind}:${f.text}`)) }) : /* @__PURE__ */ jsx6("p", { className: "oc-lm-note", "data-lm-none": true, children: t("llm.lint.none") }),
+        ) }, `${i}:${f.ref}:${f.kind}:${f.text}`)) }) : /* @__PURE__ */ jsx6("p", { className: "oc-lm-note", "data-lm-none": true, children: t("llm.lint.none") }),
         v.truncated ? /* @__PURE__ */ jsx6("small", { className: "oc-lm-note", "data-lm-truncated": true, children: t("llm.lint.truncated", v.truncated) }) : null,
         v.dropped + v.set_aside ? /* @__PURE__ */ jsx6("small", { className: "oc-lm-note", "data-lm-dropped": true, children: t("llm.lint.dropped", v.dropped + v.set_aside) }) : null,
         /* @__PURE__ */ jsx6("p", { className: "oc-lm-lmeta oc-mono", children: [v.model, v.seconds ? formatWait(v.seconds) : "", v.costUsd != null ? t("llm.cg.usd", formatUsd(v.costUsd, t.lang)) : ""].filter(Boolean).join(" · ") }),
@@ -21172,7 +21180,7 @@ function DescriptionRow({ agent, description, cut: cut4 = false, isDefault, orde
       ] }),
       rev.changes.length ? /* @__PURE__ */ jsxs14("div", { className: "oc-lm-ba", children: [
         /* @__PURE__ */ jsx16("span", { className: "k", children: t("llm.revise.why") }),
-        /* @__PURE__ */ jsx16("ul", { className: "oc-lm-why", "data-revise-why": true, children: rev.changes.map((c) => /* @__PURE__ */ jsx16("li", { children: c }, c)) })
+        /* @__PURE__ */ jsx16("ul", { className: "oc-lm-why", "data-revise-why": true, children: rev.changes.map((c, i) => /* @__PURE__ */ jsx16("li", { children: c }, `${i}:${c}`)) })
       ] }) : null,
       /* @__PURE__ */ jsxs14("div", { className: "oc-lm-act", children: [
         /* @__PURE__ */ jsx16("button", { type: "button", className: "ux-b pri", "data-revise-apply": true, "aria-disabled": ok && !busy ? void 0 : true, onClick: apply, children: t("llm.revise.apply") }),
@@ -25085,16 +25093,11 @@ function usageWindow(kind, nowMs) {
 }
 function dayRanges(nowMs, n = DAYS_SHOWN) {
   const out = [];
-  const today = new Date(nowMs);
-  today.setHours(0, 0, 0, 0);
+  const now = new Date(nowMs);
+  const midnight = (k) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + k).getTime();
   for (let i = n - 1; i >= 0; i -= 1) {
-    const from = new Date(today);
-    from.setDate(from.getDate() - i);
-    const next = new Date(from);
-    next.setDate(next.getDate() + 1);
-    next.setHours(0, 0, 0, 0);
-    const fromMs = from.getTime();
-    const toMs2 = i === 0 ? nowMs : next.getTime();
+    const fromMs = midnight(-i);
+    const toMs2 = i === 0 ? nowMs : midnight(1 - i);
     out.push({ fromMs, toMs: toMs2, fromS: Math.floor(fromMs / 1e3), toS: Math.max(Math.floor(fromMs / 1e3) + 1, Math.floor(toMs2 / 1e3)), past: i > 0 });
   }
   return out;
@@ -25604,7 +25607,7 @@ function Quota({ quota, query, t, usage }) {
   if (!query.data.options) return /* @__PURE__ */ jsx38("p", { className: "oc-hint oc-dashed", "data-usage-quota": "error", children: t("usage.quota.error") });
   const read2 = clockLabel(query.data.atMs, t.lang, { day: false });
   return /* @__PURE__ */ jsxs34("div", { "data-usage-quota": quota.groups.length ? "ok" : "absent", children: [
-    quota.groups.map((g) => /* @__PURE__ */ jsxs34("div", { className: "oc-us-quota", "data-quota-group": g.providers.join(","), children: [
+    quota.groups.map((g, gi) => /* @__PURE__ */ jsxs34("div", { className: "oc-us-quota", "data-quota-group": g.providers.join(","), children: [
       /* @__PURE__ */ jsxs34("p", { className: "oc-us-qhead", children: [
         /* @__PURE__ */ jsx38("b", { children: g.account ?? g.providers.join(" · ") }),
         g.account ? /* @__PURE__ */ jsxs34("span", { className: "oc-faint", children: [
@@ -25612,7 +25615,7 @@ function Quota({ quota, query, t, usage }) {
           g.providers.join(" · ")
         ] }) : null
       ] }),
-      g.windows.map((w) => /* @__PURE__ */ jsxs34("div", { className: "oc-us-gauge", "data-quota-window": w.label, "data-percent": w.usedPercent, children: [
+      g.windows.map((w, wi) => /* @__PURE__ */ jsxs34("div", { className: "oc-us-gauge", "data-quota-window": w.label, "data-percent": w.usedPercent, children: [
         /* @__PURE__ */ jsxs34("svg", { viewBox: "0 0 44 44", className: "oc-us-ring", role: "img", "aria-label": t("usage.quota.gauge", w.label, percentLabel(w.usedPercent)), "data-level": w.usedPercent >= 90 ? "high" : w.usedPercent >= 70 ? "mid" : "low", children: [
           /* @__PURE__ */ jsx38("circle", { cx: "22", cy: "22", r: "18", className: "r-track" }),
           /* @__PURE__ */ jsx38("circle", { cx: "22", cy: "22", r: "18", className: "r-fill", pathLength: "100", strokeDasharray: `${Math.max(1, Math.min(100, w.usedPercent))} 100`, transform: "rotate(-90 22 22)" }),
@@ -25623,8 +25626,8 @@ function Quota({ quota, query, t, usage }) {
           w.scope === "model" ? ` · ${t("usage.quota.perModel")}` : ""
         ] }),
         /* @__PURE__ */ jsx38("span", { className: "oc-faint oc-us-reset", children: w.resetsAtMs ? w.resetsAtMs > nowMs ? t("usage.quota.resets", clockLabel(w.resetsAtMs, t.lang, { day: w.resetsAtMs - nowMs > 20 * 36e5 })) : t("usage.quota.resetPast") : t("usage.quota.noReset") })
-      ] }, w.label))
-    ] }, `${g.providers.join(",")}-${g.account ?? ""}`)),
+      ] }, `${wi}:${w.label}`))
+    ] }, `${gi}:${g.providers.join(",")}-${g.account ?? ""}`)),
     !quota.groups.length ? /* @__PURE__ */ jsx38("p", { className: "oc-hint oc-dashed", "data-usage-quota-none": true, children: quota.missing.length ? t("usage.quota.none", quota.missing.join(", ")) : t("usage.quota.noRoute") }) : null,
     quota.groups.length && quota.missing.length ? /* @__PURE__ */ jsx38("p", { className: "oc-faint", children: t("usage.quota.some", quota.missing.join(", ")) }) : null,
     /* @__PURE__ */ jsxs34("p", { className: "oc-faint oc-us-read", "data-usage-read": true, children: [

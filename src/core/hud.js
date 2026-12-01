@@ -18,8 +18,8 @@ export const codeRef = title => {
 /** "12 min" / "2 h 05": short spans for labels (units are the same in en, fr, es). */
 export function formatSpan(ms) {
   const s = Math.max(0, Math.round((Number(ms) || 0) / 1000))
-  if (s < 3600) return `${Math.max(1, Math.round(s / 60))} min`
-  const m = Math.round(s / 60)   // rounded as a whole, then split: never « 1 h 60 »
+  const m = Math.round(s / 60)   // rounded as a whole, then split: never « 1 h 60 » nor « 60 min »
+  if (m < 60) return `${Math.max(1, m)} min`
   return `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}`
 }
 

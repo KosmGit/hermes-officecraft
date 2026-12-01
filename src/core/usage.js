@@ -34,18 +34,15 @@ export function usageWindow(kind, nowMs) {
 /** The last `n` local days, oldest first; the last one ends now. Local midnights (DST: a day of 23 or 25 h is what it is). */
 export function dayRanges(nowMs, n = DAYS_SHOWN) {
   const out = []
-  const today = new Date(nowMs)
-  today.setHours(0, 0, 0, 0)
+  const now = new Date(nowMs)
+  // each day is built from the date parts (year, month, day), never by moving a Date that was set to midnight: where the clocks
+  // change at midnight, `setDate` on a midnight that does not exist lands on the hour after it and the first hour of the day is in no bar
+  const midnight = k => new Date(now.getFullYear(), now.getMonth(), now.getDate() + k).getTime()
   for (let i = n - 1; i >= 0; i -= 1) {
-    const from = new Date(today)
-    from.setDate(from.getDate() - i)
-    const next = new Date(from)
-    next.setDate(next.getDate() + 1)
-    next.setHours(0, 0, 0, 0)   // a day whose midnight does not exist (clocks forward at 0 h) starts at 1 h: the day after still starts at its own midnight
-    const fromMs = from.getTime()
+    const fromMs = midnight(-i)
     // a past day ends on the next midnight itself: the agent half keeps `started_at <= to` on fractional seconds, so ending a second before
     // would leave the last second of every day in no bar
-    const toMs = i === 0 ? nowMs : next.getTime()
+    const toMs = i === 0 ? nowMs : midnight(1 - i)
     out.push({ fromMs, toMs, fromS: Math.floor(fromMs / 1000), toS: Math.max(Math.floor(fromMs / 1000) + 1, Math.floor(toMs / 1000)), past: i > 0 })
   }
   return out

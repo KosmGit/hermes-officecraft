@@ -51,7 +51,8 @@ export function groupRows(rows) {
  *  (« 1 j 3 h » in French: `day` = t('ux.dec.day')). */
 export function shortAge(ms, day = 'd') {
   const s = Math.max(0, Math.round((Number(ms) || 0) / 1000))
-  if (s < 3600) return `${Math.max(1, Math.round(s / 60))} min`
-  if (s < 86_400) return `${Math.floor(s / 3600)} h`
-  return `${Math.floor(s / 86_400)} ${day} ${Math.floor((s % 86_400) / 3600)} h`
+  const m = Math.round(s / 60)   // the unit is chosen on the rounded value: never « 60 min »
+  if (m < 60) return `${Math.max(1, m)} min`
+  if (m < 1440) return `${Math.floor(m / 60)} h`
+  return `${Math.floor(m / 1440)} ${day} ${Math.floor((m % 1440) / 60)} h`
 }
