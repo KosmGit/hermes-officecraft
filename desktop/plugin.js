@@ -12994,7 +12994,7 @@ var CYCLE = Object.freeze(["console", "table", "bean", "arm", "foosball", "coffe
 function loungeKinds(n) {
   const kinds = ["sofa"];
   let cap = BLOCKS.sofa.spots.length;
-  for (let i = 0; cap < n; i++) {
+  for (let i = 0; cap < n + 1; i++) {
     const k = CYCLE[i % CYCLE.length];
     kinds.push(k);
     cap += BLOCKS[k].spots.length;
@@ -14627,7 +14627,18 @@ function advance(ctx, before, nowMs, night) {
         const visitor = sitter && sitter !== a.name && before.get(sitter)?.away ? sitter : null;
         const target2 = !sitter || sitter === a.name || visitor ? homeSp : nearestFree(a, from);
         if (target2) {
-          if (visitor) recall.add(visitor);
+          if (visitor) {
+            recall.add(visitor);
+            const vb = next.get(visitor);
+            const va = vb && !vb.walk ? list.find((x) => x.name === visitor) : null;
+            const vsp = va ? spotBy.get(vb.spot) : null;
+            const vw = vsp ? startWalk(va, { ...vb, away: void 0, until: void 0 }, [vsp.x, vsp.y], homeOf.get(visitor), "home", true) : null;
+            if (vw) {
+              claim(visitor, homeOf.get(visitor));
+              next.set(visitor, { ...vw, spot: null, at: "lounge" });
+              reserved.set(visitor, vw.walk.cells);
+            }
+          }
           let nb = { at: "lounge", spot: target2.id, block: j, act: null, nightOf: night, ep, face: b.face };
           claim(a.name, target2.id);
           if (LIVELY.has(a.state)) {
@@ -14665,7 +14676,7 @@ function advance(ctx, before, nowMs, night) {
           }
         } else if (LIVELY.has(a.state) && j > b.block) {
           const at0 = j * BLOCK_MS + OUT_FROM + hash(`${a.name}|turn|${j}`) % OUT_SPAN;
-          if (nowMs > j * BLOCK_MS + OUT_LATEST) b = { ...b, block: j };
+          if (nowMs > j * BLOCK_MS + OUT_LATEST) b = { ...b, block: j, tries: 0, retry: 0 };
           else if (nowMs >= at0 && nowMs >= (b.retry || 0)) {
             if (walkerNear(a.name, sp.x, sp.y)) b = { ...b, retry: nowMs + 1500 };
             else {
@@ -14686,7 +14697,7 @@ function advance(ctx, before, nowMs, night) {
                 held2.add(home);
                 claim(a.name, gone.t.id);
                 b = { ...gone.w, spot: null, at: "lounge", retry: 0, tries: 0 };
-              } else b = { ...b, retry: nowMs + 3e3, tries: (b.tries || 0) + 1, ...(b.tries || 0) >= 3 ? { block: j, tries: 0 } : {} };
+              } else b = { ...b, retry: nowMs + 3e3, tries: (b.tries || 0) + 1, ...(b.tries || 0) >= 3 ? { block: j, tries: 0, retry: 0 } : {} };
             }
           }
         }
@@ -15166,7 +15177,7 @@ function placeLabels({ agents, islands = [], sprites, frac, solids = [], S, size
       const own = gapOf(r, s);
       const clear = inside(r) && !boxes.some((b) => hits(r, b, 1)) && !placed.some((p) => p !== dot && hits(r, p, 4));
       const amb = boxes.some((o) => o !== s && gapOf(r, o) < own + 6);
-      const c = (clear ? 0 : 1e3) + (amb ? 300 : 0) + decorFrac(r) * 100 + Math.hypot(lx + w / 2 - cx, ly + h / 2 - s.y0) * 0.45;
+      const c = (inside(r) ? 0 : 5e3) + (clear ? 0 : 1e3) + (amb ? 300 : 0) + decorFrac(r) * 100 + Math.hypot(lx + w / 2 - cx, ly + h / 2 - s.y0) * 0.45;
       if (!best || c < best.c) best = { c, r, clear, amb };
     }
     if (best && (best.clear && !best.amb || a.selected)) {

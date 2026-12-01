@@ -401,10 +401,10 @@ export function placeLabels({ agents, islands = [], sprites, frac, solids = [], 
       const own = gapOf(r, s)
       const clear = inside(r) && !boxes.some(b => hits(r, b, 1)) && !placed.some(p => p !== dot && hits(r, p, 4))
       const amb = boxes.some(o => o !== s && gapOf(r, o) < own + 6)
-      const c = (clear ? 0 : 1000) + (amb ? 300 : 0) + decorFrac(r) * 100 + Math.hypot(lx + w / 2 - cx, ly + h / 2 - s.y0) * 0.45
+      const c = (inside(r) ? 0 : 5000) + (clear ? 0 : 1000) + (amb ? 300 : 0) + decorFrac(r) * 100 + Math.hypot(lx + w / 2 - cx, ly + h / 2 - s.y0) * 0.45
       if (!best || c < best.c) best = { c, r, clear, amb }
     }
-    // a spot that covers something, or names the wrong head, is no spot: the label folds (the selected one never does)
+    // a spot that covers something, or names the wrong head, is no spot: the label folds (the selected one never does, and never leaves the stage)
     if (best && ((best.clear && !best.amb) || a.selected)) {
       const i = placed.indexOf(dot)
       if (i >= 0) placed.splice(i, 1)

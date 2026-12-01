@@ -632,7 +632,15 @@ function advance(ctx, before, nowMs, night) {
         const visitor = sitter && sitter !== a.name && before.get(sitter)?.away ? sitter : null
         const target = !sitter || sitter === a.name || visitor ? homeSp : nearestFree(a, from)
         if (target) {
-          if (visitor) recall.add(visitor)
+          if (visitor) {
+            recall.add(visitor)
+            // a visitor already handled in this step still sits there: it leaves now, or both would be drawn on the place
+            const vb = next.get(visitor)
+            const va = vb && !vb.walk ? list.find(x => x.name === visitor) : null
+            const vsp = va ? spotBy.get(vb.spot) : null
+            const vw = vsp ? startWalk(va, { ...vb, away: undefined, until: undefined }, [vsp.x, vsp.y], homeOf.get(visitor), 'home', true) : null
+            if (vw) { claim(visitor, homeOf.get(visitor)); next.set(visitor, { ...vw, spot: null, at: 'lounge' }); reserved.set(visitor, vw.walk.cells) }
+          }
           let nb = { at: 'lounge', spot: target.id, block: j, act: null, nightOf: night, ep, face: b.face }
           claim(a.name, target.id)
           if (LIVELY.has(a.state)) {
@@ -670,7 +678,7 @@ function advance(ctx, before, nowMs, night) {
         } else if (LIVELY.has(a.state) && j > b.block) {
           // its turn of the time block: it leaves its place for a free one, and is back before the block is over
           const at0 = j * BLOCK_MS + OUT_FROM + (hash(`${a.name}|turn|${j}`) % OUT_SPAN)
-          if (nowMs > j * BLOCK_MS + OUT_LATEST) b = { ...b, block: j }   // too late for this block: it stays
+          if (nowMs > j * BLOCK_MS + OUT_LATEST) b = { ...b, block: j, tries: 0, retry: 0 }   // too late for this block: it stays
           else if (nowMs >= at0 && nowMs >= (b.retry || 0)) {
             if (walkerNear(a.name, sp.x, sp.y)) b = { ...b, retry: nowMs + 1500 }   // somebody is passing its seat: it waits
             else {
@@ -685,7 +693,7 @@ function advance(ctx, before, nowMs, night) {
                 if (gone) break
               }
               // a visit is not a duty: after four tries it stays this block
-              if (gone) { occ.delete(b.spot); held.add(home); claim(a.name, gone.t.id); b = { ...gone.w, spot: null, at: 'lounge', retry: 0, tries: 0 } } else b = { ...b, retry: nowMs + 3000, tries: (b.tries || 0) + 1, ...((b.tries || 0) >= 3 ? { block: j, tries: 0 } : {}) }
+              if (gone) { occ.delete(b.spot); held.add(home); claim(a.name, gone.t.id); b = { ...gone.w, spot: null, at: 'lounge', retry: 0, tries: 0 } } else b = { ...b, retry: nowMs + 3000, tries: (b.tries || 0) + 1, ...((b.tries || 0) >= 3 ? { block: j, tries: 0, retry: 0 } : {}) }
             }
           }
         }

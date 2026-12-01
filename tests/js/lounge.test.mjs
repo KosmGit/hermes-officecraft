@@ -122,8 +122,8 @@ test('the common room is sized for the whole team, 0 to 30: enough places, disti
   for (const n of [0, 1, 3, 4, 7, 10, 13, 17, 20, 25, 30, 40]) {
     const layout = layoutScene(modelOf(team(n)))
     const { spots, seats, blocks } = layout.lounge
-    assert.ok(spots.length >= n, `${n} bots: ${spots.length} places`)
-    assert.ok(spots.length - n < 4, `${n} bots: not more than a corner too many (${spots.length})`)
+    assert.ok(spots.length >= n + (n ? 1 : 0), `${n} bots: ${spots.length} places`)
+    assert.ok(spots.length - n < 5, `${n} bots: not more than a corner too many (${spots.length})`)
     assert.equal(new Set(spots.map(s => s.id)).size, spots.length, 'ids are unique')
     for (const s of spots) {
       assert.ok(KINDS.includes(s.kind), s.kind)

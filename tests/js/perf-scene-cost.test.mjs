@@ -11,8 +11,8 @@ const src = f => readFileSync(new URL(`../../src/${f}`, import.meta.url), 'utf8'
 {
 /* The checksums were taken with the code before the buffer was reused (the plain call of drawScene, five frames of each scene, day and night). */
 const GOLD = {
-  'small-day': 'e81e8849064ea52abf066481d46e8aa67d587991',   // retaken when the whiteboards got the colour of their project's rug
-  'small-night': 'f47ae13e5ab996be140462ff8b15e9d635e521b8',
+  'small-day': '03ac8523ff870488b8e909d0a281c86c9eb6b7e0',   // retaken when the whiteboards got the colour of their project's rug, then when a team of 3 got a fourth place (one more corner)
+  'small-night': '499d4097e0159be558c44acb790d8925ae0a998b',
   // retaken when the common room got its poses and its corners, when the whiteboards got their colour, then when the cabinet of a decor given
   // without medals showed its trophies again (it was empty), and when the season's tree went behind your desk (it stands behind it: the desk's
   // papers and its red flag are no longer under the tree's pot, 85 pixels)

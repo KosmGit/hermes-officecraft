@@ -30,6 +30,10 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Common room: it always has one place more than there are agents (a team of 3, 6, 10, 13 or 20 filled it exactly and nobody went for a visit).
+- Common room: an agent that gives up a visit because the time block is nearly over no longer carries its retry count into the next block, so a page open for a long time shows the same room as a fresh one.
+- Common room: an agent whose card ends no longer shares its place with the visitor it sends home for one second; the visitor leaves in the same step.
+- Scene labels: the label of the selected agent stays on the stage instead of sticking out past the right edge on a crowded scene.
 - Assisted functions: a call that succeeded on a model with a known price but whose cost came back unknown is now counted at the
   worst cost reserved for it, as a failed call is; the dollar cap is no longer passed by a run of calls booked at 0 $.
 - Assisted functions: on the default route the dollar guard takes the largest last cost of any function, not only that of the

@@ -60,11 +60,11 @@ export const BLOCKS = Object.freeze({
 /** The blocks after the sofa corner, in the order they are added to the room (then the cycle starts again). 17 places a cycle. */
 export const CYCLE = Object.freeze(['console', 'table', 'bean', 'arm', 'foosball', 'coffee'])
 
-/** The kinds of the blocks a team of `n` needs, the sofa corner first: enough places for all of them. */
+/** The kinds of the blocks a team of `n` needs, the sofa corner first: enough places for all of them and one more (a bot can always go for a visit). */
 export function loungeKinds(n) {
   const kinds = ['sofa']
   let cap = BLOCKS.sofa.spots.length
-  for (let i = 0; cap < n; i++) { const k = CYCLE[i % CYCLE.length]; kinds.push(k); cap += BLOCKS[k].spots.length }
+  for (let i = 0; cap < n + 1; i++) { const k = CYCLE[i % CYCLE.length]; kinds.push(k); cap += BLOCKS[k].spots.length }
   return kinds
 }
 
