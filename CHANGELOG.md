@@ -83,6 +83,13 @@ and the project uses [Semantic Versioning](https://semver.org/).
 - Scene: the chair of an empty desk, pulled back from it, is no longer walked through and no longer drawn over a walker who passes in
   front of it: the agents' ways keep clear of it (an agent steps out of its seat sideways and goes along the wall behind the back row), and
   each pulled chair is drawn on its own in depth order, inside the wash of the project filter.
+- Scene: the page draws every image into one buffer per scene size, however often the common room makes its layout again (it did so at every start
+  and end of a walk: 55 buffers of 0.8 MB in 5 minutes at 3 projects and 15 agents); the last three sizes are kept.
+- Scene: the sprite and the glow of each agent are kept (bounded) instead of built again at every image; the pixels are the same, and an image
+  costs 40 % less at 12 projects and 40 agents.
+- Scene: a page that comes back after a while replays the common room in shares of 16 ms between two images instead of up to 104 steps of
+  planning inside one image; the room it ends on is the same, to the byte.
+- Scene: a walker is no longer covered by a piece of the room that stands behind it (1 to 3 px of a rim or a shadow, seen on one island with 40 agents).
 
 ### Fixed
 

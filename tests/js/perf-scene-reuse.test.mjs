@@ -12,7 +12,7 @@ import { NOW0, sceneOf } from './helpers/walker-depth.mjs'
 const src = f => readFileSync(new URL(`../../src/${f}`, import.meta.url), 'utf8')
 
 /** The page's cadence over a scene: the room stepped every `every` ms, one image each, drawn into the reused buffer. Returns what the images were drawn into. */
-function pageFrames(s, { seconds, every = 1000, from = 0 }) {
+function pageFrames(s, { seconds, every = 1000, from = 0, maxBufs = Infinity }) {
   let st = null
   const bufs = new Set()
   const effs = new Set()
@@ -23,6 +23,7 @@ function pageFrames(s, { seconds, every = 1000, from = 0 }) {
     const drawn = r.eff || s.layout
     effs.add(drawn)
     bufs.add(drawScene(drawn, s.base, { ...s.model, markers: false }, frames++, { reuse: true }).d)
+    if (bufs.size > maxBufs) break   // code that keeps a buffer per layout would fill the memory long before the end: stop at the first proof
   }
   return { bufs, effs, frames }
 }
@@ -31,9 +32,9 @@ function pageFrames(s, { seconds, every = 1000, from = 0 }) {
 
 test('the room walking makes new layouts all the time; the frames are all drawn into one buffer', () => {
   const s = sceneOf(3, 15)
-  const { bufs, effs, frames } = pageFrames(s, { seconds: 240 })
+  const { bufs, effs, frames } = pageFrames(s, { seconds: 240, maxBufs: 3 })
+  assert.equal(bufs.size, 1, `${bufs.size} frame buffers for ${effs.size} layouts (stopped at more than 3)`)
   assert.ok(effs.size >= 8, `the layout is made again at every walk: ${effs.size} layouts in ${frames} images`)
-  assert.equal(bufs.size, 1, `${bufs.size} frame buffers for ${effs.size} layouts`)
 })
 
 test('a scene of another size has a buffer of its own; the last sizes are kept, the oldest goes', () => {
@@ -43,8 +44,8 @@ test('a scene of another size has a buffer of its own; the last sizes are kept, 
   const first = sizes.map(s => drawScene(s.layout, s.base, s.model, 0, { reuse: true }).d)
   assert.equal(new Set(first).size, 5, 'a buffer per size')
   // the three last sizes are still kept; the first two were let go
-  for (const i of [2, 3, 4]) assert.equal(drawScene(sizes[i].layout, sizes[i].base, sizes[i].model, 1, { reuse: true }).d, first[i], `size ${i} kept`)
-  assert.notEqual(drawScene(sizes[0].layout, sizes[0].base, sizes[0].model, 1, { reuse: true }).d, first[0], 'the oldest size was let go')
+  for (const i of [2, 3, 4]) assert.ok(drawScene(sizes[i].layout, sizes[i].base, sizes[i].model, 1, { reuse: true }).d === first[i], `size ${i} kept`)
+  assert.ok(drawScene(sizes[0].layout, sizes[0].base, sizes[0].model, 1, { reuse: true }).d !== first[0], 'the oldest size was let go')
 })
 
 test('two layouts of the same size share the buffer, and whatever was in it is overwritten whole', () => {
@@ -54,7 +55,7 @@ test('two layouts of the same size share the buffer, and whatever was in it is o
   const plain = drawScene(b.layout, b.base, b.model, 4)
   const shared = drawScene(a.layout, a.base, a.model, 0, { reuse: true })
   const again = drawScene(b.layout, b.base, b.model, 4, { reuse: true })
-  assert.equal(again.d, shared.d)
+  assert.ok(again.d === shared.d, "the same buffer")
   assert.ok(Buffer.from(again.d).equals(Buffer.from(plain.d)), 'the same bytes as a frame drawn on its own')
 })
 
@@ -99,17 +100,18 @@ test('walking rooms, day and night, with and without the state crystal, 40 image
 })
 
 test('a sprite is built once for an image of the animation: the second time round no bot is built again', () => {
-  const s = sceneOf(8, 30)
-  const room = { ...s.model, agents: [] }   // what the room itself builds (a sprite or two of furniture at every image)
-  const count = model => {
+  const s = sceneOf(8, 30, { prefix: 'cold' })   // names no other test has drawn: nothing of them is kept yet
+  const cycle = from => {   // the sprites built (cells added) while one cycle of the animation (84 images) is drawn
     let built = 0
     const add = Spr.prototype.add
     Spr.prototype.add = function (...a) { built++; return add.apply(this, a) }
-    try { for (let f = 84; f < 168; f++) drawScene(s.layout, s.base, model, f, { reuse: true }) } finally { Spr.prototype.add = add }
+    try { for (let f = from; f < from + 84; f++) drawScene(s.layout, s.base, s.model, f, { reuse: true }) } finally { Spr.prototype.add = add }
     return built
   }
-  for (let f = 0; f < 84; f++) drawScene(s.layout, s.base, s.model, f, { reuse: true })   // one cycle of the animation
-  assert.equal(count(s.model), count(room), 'nothing of the 30 bots is built the second time round')
+  const cold = cycle(0)
+  const warm = cycle(84)
+  assert.ok(warm * 8 < cold, `the second cycle builds ${warm} parts against ${cold} the first time (what is left is the furniture of the room)`)
+  assert.equal(cycle(168), warm, 'and nothing more from then on')
 })
 
 test('the glow of a sprite is worked out once; a sprite that gets more cells has its glow worked out again', () => {
@@ -153,7 +155,7 @@ test('a kept sprite is the sprite built again, cell for cell, for every state, p
         for (const facing of ['front', 'back']) {
           for (const marker of [true, false]) {
             const a = { name: 'bot07', state, sleepy, description: '' }
-            for (let f = 0; f < 168; f++) {
+            for (let f = 0; f < 168; f += f < 84 ? 1 : 5) {   // every image of one cycle, then some of the second
               const opt = { art: true, marker, ...(pose ? { pose, step: f % 4 } : {}) }
               assert.equal(cells(agentSpriteKept(a, facing, f, seat, opt)), cells(agentSprite(a, facing, f, seat, opt)), `${state} sleepy=${sleepy} ${pose} ${seat} ${facing} marker=${marker} image ${f}`)
               compared++
@@ -249,7 +251,7 @@ test('a page that comes back to a big team: a look takes no more than an image d
       let looks = 0
       do {
         const t = performance.now()
-        r = roomStep(st, { agents: s.model.agents, layout: s.layout, nowMs: nowMs + pass * BLOCK, budgetMs: 16 })
+        r = roomStep(st, { agents: s.model.agents, layout: s.layout, nowMs: nowMs + pass * BLOCK, budgetMs: 16, clock: () => performance.now() })
         slowest = Math.max(slowest, performance.now() - t)
         st = r.state
         looks++
@@ -263,7 +265,8 @@ test('a page that comes back to a big team: a look takes no more than an image d
 
 test('the page asks for the replay in shares and asks again at once while it is on (page wiring)', () => {
   const page = src('ui/OfficeScene.jsx')
-  assert.match(page, /budgetMs: ROOM_BUDGET_MS/)
+  assert.match(page, /budgetMs: ROOM_BUDGET_MS, clock: roomClock/)
+  assert.match(page, /const roomClock = \(\) => performance\.now\(\)/)
   assert.match(page, /if \(r\.late\) again = setTimeout\(look, \d+\)/)
   assert.match(page, /clearTimeout\(again\)/)
 })

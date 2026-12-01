@@ -1067,8 +1067,10 @@ var Lay = class {
 var Spr = class {
   constructor() {
     this.m = /* @__PURE__ */ new Map();
+    this.rings = null;
   }
   add(l, outline = PAL.outline) {
+    this.rings = null;
     for (const [k, c] of l.m) this.m.set(k, c);
     if (outline) for (const k of l.m.keys()) for (const dk of [1, -1, 512, -512]) {
       const n = k + dk;
@@ -1076,8 +1078,9 @@ var Spr = class {
     }
     return this;
   }
-  /** 2-px glow around the silhouette, drawn before the sprite. */
-  aura(px, ax, ay, c, strong) {
+  /** The two rings of the glow as [dx, dy] pairs: [outer, inner]. Worked out once: the cells of a sprite do not change once it is built, and the glow is asked for at every image. */
+  glowRings() {
+    if (this.rings) return this.rings;
     const ring1 = /* @__PURE__ */ new Set();
     const ring2 = /* @__PURE__ */ new Set();
     for (const k of this.m.keys()) for (const dk of [1, -1, 512, -512, 513, 511, -511, -513]) {
@@ -1088,8 +1091,25 @@ var Spr = class {
       const n = k + dk;
       if (!this.m.has(n) && !ring1.has(n)) ring2.add(n);
     }
-    for (const k of ring2) px.mix(ax + (k & 511) - 256, ay + (k >> 9) - 128, c, strong ? 0.45 : 0.3);
-    for (const k of ring1) px.mix(ax + (k & 511) - 256, ay + (k >> 9) - 128, c, strong ? 0.95 : 0.75);
+    const cells = (set) => {
+      const out = new Int32Array(set.size * 2);
+      let i = 0;
+      for (const k of set) {
+        out[i++] = (k & 511) - 256;
+        out[i++] = (k >> 9) - 128;
+      }
+      return out;
+    };
+    this.rings = [cells(ring2), cells(ring1)];
+    return this.rings;
+  }
+  /** 2-px glow around the silhouette, drawn before the sprite. */
+  aura(px, ax, ay, c, strong) {
+    const [outer, inner] = this.glowRings();
+    const a2 = strong ? 0.45 : 0.3;
+    const a1 = strong ? 0.95 : 0.75;
+    for (let i = 0; i < outer.length; i += 2) px.mix(ax + outer[i], ay + outer[i + 1], c, a2);
+    for (let i = 0; i < inner.length; i += 2) px.mix(ax + inner[i], ay + inner[i + 1], c, a1);
   }
   /** `glow`: { c, a, y0, y1 }, a screen's light on the sprite's lit cells between two heights (the face and chest of who sits before it). */
   blit(px, ax, ay, grey, glow) {
@@ -14104,6 +14124,34 @@ function agentSprite(a, facing, frame, seatKind, opt = {}) {
   }
   return s;
 }
+var gcd = (a, b) => b ? gcd(b, a % b) : a;
+var lcm = (a, b) => a * b / gcd(a, b);
+function framePeriod(st, pose) {
+  let n = 1;
+  if (st === "working" || st === "waiting") n = 4;
+  else if (st === "active") n = 14;
+  if (pose) n = lcm(n, 12);
+  return n;
+}
+var KEPT = /* @__PURE__ */ new Map();
+var KEPT_SPRITES_MAX = 768;
+function agentSpriteKept(a, facing, frame, seatKind, opt = {}) {
+  const art = !!opt.art;
+  const st = a.state;
+  const pose = art && st !== "new" && opt.pose && (opt.pose === "walk" || st === "idle" || st === "queued") ? opt.pose : null;
+  const phase = (frame % 84 + 84) % 84 % framePeriod(st, pose);
+  const key = `${a.name}|${st}|${a.sleepy ? 1 : 0}|${roleOf(a).role || ""}|${facing}|${seatKind || ""}|${art ? 1 : 0}|${opt.marker === false ? 0 : 1}|${pose || ""}|${pose ? opt.step || 0 : 0}|${phase}`;
+  const have = KEPT.get(key);
+  if (have) {
+    KEPT.delete(key);
+    KEPT.set(key, have);
+    return have;
+  }
+  const spr = agentSprite(a, facing, frame, seatKind, opt);
+  KEPT.set(key, spr);
+  while (KEPT.size > KEPT_SPRITES_MAX) KEPT.delete(KEPT.keys().next().value);
+  return spr;
+}
 function jacket(O, facing) {
   const sh = O.body;
   const hi = mixc(sh[0], [255, 255, 255], 0.3);
@@ -14817,19 +14865,28 @@ function wanderStep(agents, layout2, nowMs, prev, opt = {}) {
   const night = Boolean(opt.night);
   const lounge = layout2.lounge;
   const tick = Math.floor(nowMs / TICK_MS) * TICK_MS;
-  if (!lounge.blocks || !(lounge.spots || []).length) return { bots: /* @__PURE__ */ new Map(), walkers: [], prev: { bots: /* @__PURE__ */ new Map(), tick }, key: "" };
+  if (!lounge.blocks || !(lounge.spots || []).length) return { bots: /* @__PURE__ */ new Map(), walkers: [], prev: { bots: /* @__PURE__ */ new Map(), tick }, key: "", late: false };
   const ctx = contextOf(agents, layout2, opt.season || null);
   let state2;
   let last = tick;
+  let late = false;
   if (opt.still || !prev) state2 = placeAll(ctx, tick, night, { still: Boolean(opt.still), canonical: Boolean(opt.canonical) });
   else {
     state2 = prev.bots;
     last = Math.max(prev.tick, tick - 36e5);
-    for (let k = last + TICK_MS; k <= tick; k += TICK_MS) state2 = advance(ctx, state2, k, night);
-    last = Math.max(prev.tick, tick);
+    let reached = last;
+    for (let k = last + TICK_MS; k <= tick; k += TICK_MS) {
+      state2 = advance(ctx, state2, k, night);
+      reached = k;
+      if (k < tick && opt.clock && opt.until != null && opt.clock() >= opt.until) {
+        late = true;
+        break;
+      }
+    }
+    last = late ? reached : Math.max(prev.tick, tick);
   }
-  const out = present2(ctx, state2, nowMs, night);
-  return { bots: out.bots, walkers: out.walkers, prev: { bots: state2, tick: last }, key: out.key };
+  const out = present2(ctx, state2, late ? last : nowMs, night);
+  return { bots: out.bots, walkers: out.walkers, prev: { bots: state2, tick: last }, key: out.key, late };
 }
 function restPose(a, sp, night, epoch = 0) {
   if (!sp || !LIVELY.has(a.state)) return null;
@@ -15896,7 +15953,21 @@ function podArea(layout2, p) {
   return { box: box2, inFloor };
 }
 var RING_REST = [226, 230, 238];
-var FRAME_BUFFERS = /* @__PURE__ */ new WeakMap();
+var FRAME_BUFFERS = /* @__PURE__ */ new Map();
+var FRAME_BUFFERS_KEPT = 3;
+function frameBuffer(w, h) {
+  const k = `${w}x${h}`;
+  const have = FRAME_BUFFERS.get(k);
+  if (have) {
+    FRAME_BUFFERS.delete(k);
+    FRAME_BUFFERS.set(k, have);
+    return have;
+  }
+  const d = new Uint8ClampedArray(w * h * 4);
+  FRAME_BUFFERS.set(k, d);
+  while (FRAME_BUFFERS.size > FRAME_BUFFERS_KEPT) FRAME_BUFFERS.delete(FRAME_BUFFERS.keys().next().value);
+  return d;
+}
 function drawScene(layout2, base, model, frame = 0, opts = null) {
   const { pods, lounge, X, Y } = layout2;
   const night = !!model.night;
@@ -15908,8 +15979,7 @@ function drawScene(layout2, base, model, frame = 0, opts = null) {
   const ops = model.ops;
   const selected = model.selected;
   const accent = model.accent;
-  const px = new Px(layout2.W, layout2.H, layout2.origin.ox, layout2.origin.oy, opts?.reuse ? FRAME_BUFFERS.get(layout2) : null);
-  if (opts?.reuse) FRAME_BUFFERS.set(layout2, px.d);
+  const px = new Px(layout2.W, layout2.H, layout2.origin.ox, layout2.origin.oy, opts?.reuse ? frameBuffer(layout2.W, layout2.H) : null);
   px.d.set(base.d);
   px.L = base.L;
   const P = (x, y, z) => px.P(x, y, z);
@@ -15922,11 +15992,13 @@ function drawScene(layout2, base, model, frame = 0, opts = null) {
     const pts = [P(x - 0.42, y - 0.42), P(x + 0.42, y - 0.42), P(x + 0.42, y + 0.42), P(x - 0.42, y + 0.42)];
     for (let i = 0; i < 4; i++) px.line(pts[i], pts[(i + 1) % 4], c);
   };
+  let lastSprite = null;
   const spriteAt = (a, x, y, z, facing, kind, wash = false, pose = null, step = 0) => {
     const [ax, ay] = P(x, y, z);
-    const spr = agentSprite(a, facing, frame, kind, pose && sprOpt ? { ...sprOpt, pose, step } : sprOpt);
+    const spr = agentSpriteKept(a, facing, frame, kind, pose && sprOpt ? { ...sprOpt, pose, step } : sprOpt);
     const X0 = Math.round(ax);
     const Y0 = Math.round(ay);
+    lastSprite = { spr, X0, Y0 };
     const lit2 = art && night && facing === "front" && !kind ? screenLight(a.state) : null;
     const put2 = () => {
       if (haloOf(a.state, art)) spr.aura(px, X0, Y0, haloOf(a.state, art), a.state === "active" || a.state === "queued" || frame % 4 < 2);
@@ -15948,12 +16020,12 @@ function drawScene(layout2, base, model, frame = 0, opts = null) {
       if (a.name === selected) ring(w.x, w.y, a.state);
       spriteAt(a, w.x, w.y, SEAT_Z, w.facing, void 0, Boolean(model.dim) && a.home !== model.dim.project, "walk", w.step);
     };
-    if (!washing) {
-      go();
-      return;
+    if (!washing) go();
+    else {
+      const [fx, fy] = P(w.x, w.y, 0);
+      washApart(px, washing, { x0: fx - 32, y0: fy - 64, x1: fx + 32, y1: fy + 18 }, go);
     }
-    const [fx, fy] = P(w.x, w.y, 0);
-    washApart(px, washing, { x0: fx - 32, y0: fy - 64, x1: fx + 32, y1: fy + 18 }, go);
+    if (lastSprite) shownOf(w, lastSprite);
   };
   const drawBefore = (w) => {
     for (const u of walkers) {
@@ -15963,9 +16035,48 @@ function drawScene(layout2, base, model, frame = 0, opts = null) {
     walked.add(w);
     drawWalker(w);
   };
+  const shown = [];
+  const shownOf = (w, { spr, X0, Y0 }) => {
+    const idx = [];
+    for (const k of spr.m.keys()) {
+      const x = X0 + (k & 511) - 256;
+      const y = Y0 + (k >> 9) - 128;
+      if (x >= 0 && y >= 0 && x < px.w && y < px.h) idx.push(y * px.w + x);
+    }
+    const rgb = new Uint8ClampedArray(idx.length * 4);
+    for (let i = 0; i < idx.length; i++) for (let c = 0; c < 4; c++) rgb[i * 4 + c] = px.d[idx[i] * 4 + c];
+    shown.push({ w, idx: Int32Array.from(idx), rgb, cx: px.ox + (w.x - w.y) * 16, was: null });
+  };
+  const sameAs = (e, i) => {
+    const j = e.idx[i] * 4;
+    return px.d[j] === e.rgb[i * 4] && px.d[j + 1] === e.rgb[i * 4 + 1] && px.d[j + 2] === e.rgb[i * 4 + 2] && px.d[j + 3] === e.rgb[i * 4 + 3];
+  };
+  const watch = (box2) => {
+    for (const e of shown) {
+      const { w } = e;
+      if (!(w.x >= box2[2] || w.y >= box2[3])) continue;
+      if (e.cx + 20 < px.ox + (box2[0] - box2[3]) * 16 - 20 || e.cx - 20 > px.ox + (box2[2] - box2[1]) * 16 + 20) continue;
+      const mine = new Uint8Array(e.idx.length);
+      for (let i = 0; i < mine.length; i++) mine[i] = sameAs(e, i) ? 1 : 0;
+      e.was = mine;
+    }
+  };
+  const restore = () => {
+    for (const e of shown) {
+      if (!e.was) continue;
+      for (let i = 0; i < e.was.length; i++) {
+        if (!e.was[i] || sameAs(e, i)) continue;
+        const j = e.idx[i] * 4;
+        for (let c = 0; c < 4; c++) px.d[j + c] = e.rgb[i * 4 + c];
+      }
+      e.was = null;
+    }
+  };
   const flush = (box2 = null) => {
+    restore();
     if (opts?.trace) opts.trace(box2, px.d);
     for (const w of walkers) if (!walked.has(w) && (box2 == null || (w.x <= box2[0] || w.y <= box2[1]) && !(w.x >= box2[2] || w.y >= box2[3]))) drawBefore(w);
+    if (box2) watch(box2);
   };
   const flushThen = (box2, fn) => {
     flush(box2);
@@ -16271,14 +16382,19 @@ function syncedPrev(agents, layout2, nowMs, night = false, season = null) {
   const origin = Math.floor(nowMs / BLOCK_MS) * BLOCK_MS;
   return wanderStep(agents, layout2, origin, null, { night: Boolean(night), canonical: true, season }).prev;
 }
-function roomStep(state2, { agents, layout: layout2, nowMs, night = false, season = null }) {
+function roomStep(state2, { agents, layout: layout2, nowMs, night = false, season = null, budgetMs = Infinity, clock: clock3 = null }) {
   const sig = geometrySig(layout2, season);
   let prev = state2?.prev || null;
-  if (prev && (nowMs - prev.tick > RESYNC_MS || prev.tick > nowMs)) prev = null;
+  if (prev && !(state2.late && prev.tick <= nowMs && nowMs - prev.tick <= BLOCK_MS * 2) && (nowMs - prev.tick > RESYNC_MS || prev.tick > nowMs)) prev = null;
   if (prev && state2.sig !== sig) prev = carryOver(prev, layout2);
   if (!prev) prev = syncedPrev(agents, layout2, nowMs, night, season);
-  const res = wanderStep(agents, layout2, nowMs, prev, { night: Boolean(night), season });
-  return { state: { prev: res.prev, sig }, res, eff: withMotion(layout2, res), key: res.key, names: res.walkers.map((w) => w.name).sort().join("|") };
+  const opt = { night: Boolean(night), season };
+  if (budgetMs !== Infinity && clock3) {
+    opt.until = clock3() + budgetMs;
+    opt.clock = clock3;
+  }
+  const res = wanderStep(agents, layout2, nowMs, prev, opt);
+  return { state: { prev: res.prev, sig, late: Boolean(res.late) }, res, eff: withMotion(layout2, res), key: res.key, names: res.walkers.map((w) => w.name).sort().join("|"), late: Boolean(res.late) };
 }
 
 // src/scene/portrait.js
@@ -22835,6 +22951,8 @@ var say = (t, parts2) => parts2 ? t(...parts2) : "";
 function ListDot({ slug }) {
   return /* @__PURE__ */ jsx28("span", { className: "oc-pdot", "aria-hidden": "true", style: useProjectStyle(slug) });
 }
+var ROOM_BUDGET_MS = 16;
+var roomClock = () => performance.now();
 function OfficeScene({ office, profiles, nowMs, night, selected, onSelect, onOpen, badges = [], motion = "auto", readMs = null, decor = null, grades = null, exportRef = null, seating = null, thoughts = null, project: filter = null, onProject = null, onFit = null, listNote = null }) {
   const t = useT();
   const thoughtId = useId16();
@@ -22843,8 +22961,9 @@ function OfficeScene({ office, profiles, nowMs, night, selected, onSelect, onOpe
   const canvasRef = useRef20(null);
   const hudRef = useRef20(null);
   const roomStepInto = useCallback7((cur, r) => {
-    const out = roomStep(r.state, { agents: cur.model.agents, layout: cur.layout, nowMs: Date.now(), night: Boolean(cur.model.night), season: cur.model.decor?.season || null });
+    const out = roomStep(r.state, { agents: cur.model.agents, layout: cur.layout, nowMs: Date.now(), night: Boolean(cur.model.night), season: cur.model.decor?.season || null, budgetMs: ROOM_BUDGET_MS, clock: roomClock });
     r.state = out.state;
+    r.late = out.late;
     r.eff = out.eff;
     r.res = out.res;
     r.layout = cur.layout;
@@ -22978,18 +23097,25 @@ function OfficeScene({ office, profiles, nowMs, night, selected, onSelect, onOpe
       setWalkers("");
       return void 0;
     }
+    let again = 0;
     const look = () => {
+      again = 0;
       if (document.hidden) return;
       const r = roamRef.current;
       const was = r.key;
+      const wasLate = Boolean(r.late);
       roomStepInto(live.current, r);
       const now = r.names;
       setWalkers((prev) => prev === now ? prev : now);
-      if (!now && r.key !== was) paint(frameRef.current);
+      if (!now && (r.key !== was || wasLate !== Boolean(r.late))) paint(frameRef.current);
+      if (r.late) again = setTimeout(look, 16);
     };
     look();
     const id = setInterval(look, 1e3);
-    return () => clearInterval(id);
+    return () => {
+      clearInterval(id);
+      clearTimeout(again);
+    };
   }, [roaming, layout2, model, paint]);
   const animate = shouldAnimate({ needs: needsAnimation(model) || roaming && walkers !== "", visible, reducedMotion: reduced }) && asScene;
   useEffect16(() => {

@@ -42,7 +42,7 @@ test('reuse: one buffer per scene size, the same one frame after frame whatever 
   const first = drawScene(layout, base, m, 0, { reuse: true })
   assert.equal(drawScene(layout, base, m, 1, { reuse: true }).d, first.d)
   const other = layoutScene(m)   // made again, the same size: the same buffer (the room's walks make a new layout at every start and end of a walk)
-  assert.equal(drawScene(other, buildBase(other, m), m, 0, { reuse: true }).d, first.d)
+  assert.ok(drawScene(other, buildBase(other, m), m, 0, { reuse: true }).d === first.d, "the same buffer")
   const a = drawScene(layout, base, m, 0)
   const b = drawScene(layout, base, m, 0)
   assert.notEqual(a.d, b.d, 'a caller that keeps the frame (tests, postcard) owns it')

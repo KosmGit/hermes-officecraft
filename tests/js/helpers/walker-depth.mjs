@@ -14,10 +14,10 @@ export const BOARDS = ['alpha', 'beta', 'gamma', 'delta', 'omega', 'sigma', 'the
 const MIX = ['working', 'idle', 'idle', 'queued', 'idle', 'working', 'idle', 'idle', 'new', 'idle']
 
 /** A model of `p` projects and `n` bots (the mix of states keeps most of them in the common room). */
-export function sceneOf(p, n, { night = false, season = null, states = null } = {}) {
+export function sceneOf(p, n, { night = false, season = null, states = null, prefix = 'bot' } = {}) {
   const slugs = BOARDS.slice(0, p)
   const boards = slugs.map(slug => ({ slug, counts: { todo: 1, done: 2 }, total: 3, blocked: [] }))
-  const agents = Array.from({ length: n }, (_, i) => ({ name: `bot${String(i).padStart(2, '0')}`, state: states ? states(i) : MIX[i % MIX.length], home: i % 5 !== 4 ? slugs[i % p] : null, description: '', lastActivityMs: 1, officeMeta: {} }))
+  const agents = Array.from({ length: n }, (_, i) => ({ name: `${prefix}${String(i).padStart(2, '0')}`, state: states ? states(i) : MIX[i % MIX.length], home: i % 5 !== 4 ? slugs[i % p] : null, description: '', lastActivityMs: 1, officeMeta: {} }))
   const decor = season ? { ...DECOR_OFF, season } : DECOR_OFF
   const model = toSceneModel({ agents, boards, ops: null }, { nowMs: NOW0, night, decor })
   model.markers = false

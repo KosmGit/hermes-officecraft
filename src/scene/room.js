@@ -51,7 +51,7 @@ export function syncedPrev(agents, layout, nowMs, night = false, season = null) 
 }
 
 /** `season`: the season's object that stands in the room (the tree, the pumpkin: model.decor.season), which nobody walks through; null = none. */
-export function roomStep(state, { agents, layout, nowMs, night = false, season = null, budgetMs = Infinity, clock = defaultClock }) {
+export function roomStep(state, { agents, layout, nowMs, night = false, season = null, budgetMs = Infinity, clock = null }) {
   const sig = geometrySig(layout, season)
   let prev = state?.prev || null
   // a replay that was cut short (`late`) goes on from where it stopped, however far that is behind: it is the memory of this very replay
@@ -60,9 +60,8 @@ export function roomStep(state, { agents, layout, nowMs, night = false, season =
   if (!prev) prev = syncedPrev(agents, layout, nowMs, night, season)
   // a replay of many steps is shared between calls when the caller gives a budget: each call ends at the first step past it
   const opt = { night: Boolean(night), season }
-  if (budgetMs !== Infinity) { opt.until = clock() + budgetMs; opt.clock = clock }
+  if (budgetMs !== Infinity && clock) { opt.until = clock() + budgetMs; opt.clock = clock }   // the page passes its clock: nothing here reads time
   const res = wanderStep(agents, layout, nowMs, prev, opt)
   return { state: { prev: res.prev, sig, late: Boolean(res.late) }, res, eff: withMotion(layout, res), key: res.key, names: res.walkers.map(w => w.name).sort().join('|'), late: Boolean(res.late) }
 }
 
-const defaultClock = () => (typeof performance !== 'undefined' ? performance.now() : Date.now())
