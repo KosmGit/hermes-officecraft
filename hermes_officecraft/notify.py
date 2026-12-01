@@ -230,7 +230,7 @@ def apply_settings(body: NotifyIn, known: list[dict], store=None) -> tuple[bool,
             given = getattr(body.routes, t)
             if given is not None:
                 routes[t] = _route_list(given)
-                asked += given
+                asked += [k for k in given if k not in current["routes"][t]]   # a recipient already saved on this type stays, listed or not
     if body.target is not None:
         asked.append(body.target)
     if any(k not in keys for k in asked):
@@ -293,24 +293,53 @@ def public_targets(targets: list[dict]) -> list[dict]:
     return [{k: t[k] for k in ("key", "platform", "label", "source")} for t in targets]
 
 
+_WARN_EVERY_S = 600
+_warned: dict[str, float] = {}
+
+
+def _warn_read(message: str, exc: Exception) -> None:
+    """The sender reads the recipients every pass (20 s): the same unreadable file is warned about once per 10 minutes, not 3 times a minute."""
+    now = time.monotonic()
+    if now - _warned.get(message, -_WARN_EVERY_S) >= _WARN_EVERY_S:
+        _warned[message] = now
+        log.warning("hermes-officecraft notify: %s: %s", message, type(exc).__name__)
+    else:
+        log.debug("hermes-officecraft notify: %s: %s", message, type(exc).__name__)
+
+
+class _Targets(list):
+    """The recipients Hermes lists. ``partial`` is True when a source could not be read: the list is then shorter than the truth."""
+    partial = False
+
+
 def hermes_targets() -> list[dict]:
-    """Read the real recipients from Hermes (imports are lazy: CI has no Hermes)."""
+    """Read the real recipients from Hermes (imports are lazy: CI has no Hermes). Each source, and each profile's cron file, is read
+    on its own: one that cannot be read costs only what it holds, is logged at warning level and sets ``partial`` on the result."""
     directory, delivers, homes = {}, [], []
+    skipped = 0
     try:
         from gateway.channel_directory import load_directory
         directory = load_directory()
     except Exception as exc:   # noqa: BLE001
-        log.debug("hermes-officecraft notify: channel directory unreadable: %s", type(exc).__name__)
+        skipped += 1
+        _warn_read("channel directory unreadable", exc)
     try:
         from hermes_cli.profiles import list_profiles
-        for p in list_profiles(lazy_skill_count=True):
+        profiles = list(list_profiles(lazy_skill_count=True))
+    except Exception as exc:   # noqa: BLE001
+        profiles = []
+        skipped += 1
+        _warn_read("profiles unreadable", exc)
+    for p in profiles:
+        try:
             f = Path(p.path) / "cron" / "jobs.json"
             if f.is_file():
                 raw = json.loads(f.read_text(encoding="utf-8-sig"))
                 jobs = raw.get("jobs", []) if isinstance(raw, dict) else raw if isinstance(raw, list) else []
                 delivers += [j.get("deliver") for j in jobs if isinstance(j, dict)]
-    except Exception as exc:   # noqa: BLE001
-        log.debug("hermes-officecraft notify: cron destinations unreadable: %s", type(exc).__name__)
+        except Exception as exc:   # noqa: BLE001 - this profile's destinations are lost, not the other profiles'
+            skipped += 1
+            _warn_read("cron destinations of one profile unreadable", exc)
     try:
         from gateway.config import load_gateway_config
         cfg = load_gateway_config()
@@ -319,8 +348,11 @@ def hermes_targets() -> list[dict]:
             if name not in ("local", "api_server", "webhook") and cfg.get_home_channel(plat):
                 homes.append(name)
     except Exception as exc:   # noqa: BLE001
-        log.debug("hermes-officecraft notify: home channels unreadable: %s", type(exc).__name__)
-    return known_targets(directory, delivers, homes)
+        skipped += 1
+        _warn_read("home channels unreadable", exc)
+    out = _Targets(known_targets(directory, delivers, homes))
+    out.partial = skipped > 0
+    return out
 
 
 def hermes_connected(platform: str) -> Optional[bool]:
@@ -883,9 +915,11 @@ def settings_payload(store=None, targets: Optional[list] = None) -> dict:
     state = store.get(STATE_KEY, None) or {}
     last = state.get("last") if isinstance(state.get("last"), dict) else None
     by = state.get("lastBy") if isinstance(state.get("lastBy"), dict) else {}
-    routes = {t: [r for r in settings["routes"][t] if r in keys] for t in TYPES}
-    legacy = legacy_target({**settings, "routes": routes})
+    routes = settings["routes"]   # served whole: a recipient missing from this read is not a route to forget (``missing`` names them)
+    missing = sorted({r for t in TYPES for r in routes[t] if r not in keys})
+    legacy = legacy_target({**settings, "routes": {t: [r for r in routes[t] if r in keys] for t in TYPES}})
     return {"settings": {"types": settings["types"], "routes": routes, "quiet": settings["quiet"], "lang": settings["lang"], "target": legacy},
+            "partial": bool(getattr(known, "partial", False)), "missing": missing,
             "targets": public_targets(known), "types": list(TYPES), "hourlyCap": HOURLY_CAP, "maxRoutes": MAX_ROUTES,
             "timezone": timezone_info(), "testLimits": {"perMinute": TEST_PER_MINUTE, "perDay": TEST_PER_DAY},
             "last": {k: last.get(k) for k in ("success", "count", "at")} if last else None,
