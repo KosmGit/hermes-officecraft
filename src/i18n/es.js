@@ -1304,6 +1304,9 @@ export const es = {
       not_allowed: 'Hermes no permitió esta llamada.',
       busy: 'Hay otra llamada en curso: inténtalo de nuevo en un momento.',
       unreachable: 'La parte Agente de Officecraft no respondió.',
+      bad_request: 'La parte Agente rechazó la solicitud por mal formada: no se envió nada al modelo.',
+      too_large: 'La solicitud es demasiado grande para la parte Agente: acorta el texto e inténtalo de nuevo.',
+      rejected: 'La parte Agente rechazó un campo de la solicitud (por ejemplo un título o un bot vacío): no se envió nada al modelo.',
       expired: 'Este borrador ya no se conserva (pasaron 30 minutos o Hermes se reinició).',
       shape: 'Borrador rechazado: la respuesta no tenía la forma esperada.',
       title_long: 'Borrador rechazado: título demasiado largo.',
@@ -1456,7 +1459,10 @@ export const es = {
         card_gone: 'Esa tarjeta ya no está en el borrador: no se ha aplicado nada.',
         blank: 'Las instrucciones no pueden estar vacías.',
         long: 'Las instrucciones superan los 8 000 caracteres.',
-        chars: 'Las instrucciones contienen un carácter de control o invisible, que Officecraft rechaza.'
+        chars: 'Las instrucciones contienen un carácter de control o invisible, que Officecraft rechaza.',
+        need_goal: 'Escribe primero el objetivo de la campaña: el modelo lo necesita para reescribir esta ficha.',
+        need_title: 'Ponle primero un título a esta ficha: el modelo lo necesita para reescribir las instrucciones.',
+        need_who: 'Elige primero el bot de esta ficha: el modelo lo necesita para reescribir las instrucciones.'
       }
     },
     lint: {
@@ -1474,6 +1480,10 @@ export const es = {
       none: 'Ninguna observación: nada que señalar.',
       cleared: 'El borrador ha cambiado: las observaciones se han borrado. Vuelve a revisar si quieres.',
       rule: 'Estas observaciones valen solo para este borrador: se borran en cuanto cambia una tarjeta, una fase, un bot, un modelo o una dependencia.',
+      err: {
+        need_title: 'Pon un título a cada ficha antes de la revisión: al menos una está vacía.',
+        need_who: 'Elige un bot para cada ficha antes de la revisión: al menos una no tiene.'
+      },
       intact: 'borrador intacto'
     },
     live: {
@@ -1523,7 +1533,10 @@ export const es = {
       timeout: 'El modelo tardó demasiado. Nada cambió en la oficina.',
       not_allowed: 'Hermes no permitió esta llamada.',
       busy: 'Hay otra llamada en curso: inténtalo de nuevo en un momento.',
-      unreachable: 'La parte Agente no respondió. Nada cambió en la oficina.'
+      unreachable: 'La parte Agente no respondió. Nada cambió en la oficina.',
+      bad_request: 'La parte Agente rechazó la solicitud por mal formada. Nada cambió en la oficina.',
+      too_large: 'La solicitud es demasiado grande para la parte Agente. Nada cambió en la oficina.',
+      rejected: 'La parte Agente rechazó un campo de la solicitud. Nada cambió en la oficina.'
     },
     decor: {
       open: 'Decorar',

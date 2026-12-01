@@ -45,7 +45,7 @@ export const MERGE_ERRORS = Object.freeze([
 export const REFUSAL_CODES = Object.freeze([...REASONS, ...MERGE_ERRORS, 'expired'])
 
 /** Reasons where nothing was called (so nothing was counted): the answer is a refusal of the guards, not a failed call. */
-const NOT_CALLED = new Set(['disabled', 'unavailable', 'cap_reached', 'too_soon', 'unchanged', 'nothing_to_send', 'not_allowed', 'busy', 'unreachable', 'expired'])
+const NOT_CALLED = new Set(['disabled', 'unavailable', 'cap_reached', 'too_soon', 'unchanged', 'nothing_to_send', 'not_allowed', 'busy', 'unreachable', 'bad_request', 'too_large', 'rejected', 'expired'])
 
 /**
  * One refusal as the window says it: `{ code, calls, action }`. `calls` = the calls that were paid for nothing (0 when a guard refused before

@@ -462,7 +462,7 @@ export function OfficePage({ ctx }) {
     if (!(narrow && drawerOpen)) return undefined
     headRef.current?.focus()
     const onKey = e => {
-      if (!drawerKeyCloses({ narrow, drawerOpen }, e.key)) return
+      if (!drawerKeyCloses({ narrow, drawerOpen }, e)) return
       setDrawerOpen(false)
       toggleRef.current?.focus()
     }

@@ -362,9 +362,10 @@ function ontime(ctx) {
   if (!ctx.hasRunTask) return { value: 0, unavailable: true }
   const seen = new Set()
   const list = ctx.runs.map(r => {
-    const k = cardKey(r.board, r.task)
-    const retry = seen.has(k)
-    seen.add(k)
+    // a run that carries no card id (a board whose runs table has none) cannot be a retry of anything
+    const k = r.task == null || r.task === '' ? null : cardKey(r.board, r.task)
+    const retry = k != null && seen.has(k)
+    if (k != null) seen.add(k)
     return { ok: r.outcome !== 'timed_out' && !retry, ms: r.endedMs }
   })
   const { best, hit } = streakOf(list, RULES_V2.ontimeRuns)

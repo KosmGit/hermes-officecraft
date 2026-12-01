@@ -336,8 +336,8 @@ export function withModelRoles(profiles, roles) {
 }
 
 /* ---------- a call's answer ---------- */
-/** Refusal and failure reasons the agent half can give (hermes_officecraft/llm.py REASONS), plus the page's own (`busy`, `unreachable`). */
-export const REASONS = Object.freeze(['disabled', 'unavailable', 'cap_reached', 'too_soon', 'unchanged', 'nothing_to_send', 'invalid_output', 'model_error', 'timeout', 'not_allowed', 'busy', 'unreachable'])
+/** Refusal and failure reasons the agent half can give (hermes_officecraft/llm.py REASONS), plus the page's own (`busy`, `unreachable`, and `bad_request` / `too_large` / `rejected` for an HTTP 400 / 413 / 422). */
+export const REASONS = Object.freeze(['disabled', 'unavailable', 'cap_reached', 'too_soon', 'unchanged', 'nothing_to_send', 'invalid_output', 'model_error', 'timeout', 'not_allowed', 'busy', 'unreachable', 'bad_request', 'too_large', 'rejected'])
 
 /**
  * `POST /llm/<function>` answered -> { kind: 'done' | 'refused' | 'failed', reason, cap, fiche, costUsd, costStatus, reset }; null when it is
@@ -363,7 +363,9 @@ export function readAnswer(body) {
 export function answerOfError(error) {
   // the host's REST door throws `Error("<status>: <body>")` (no `.body`, no `.status`): 409 is the agent half's « busy »
   const status = Number(error?.status ?? (String(error?.message ?? '').match(/^(\d{3})\b/) || [])[1])
-  const code = status === 409 ? 'busy' : error?.body?.reason
+  // 400 / 413 / 422 are the agent half refusing the request itself (malformed, too big, a field it does not accept): each has its own motive,
+  // none is « unreachable » (the half answered)
+  const code = status === 409 ? 'busy' : status === 400 ? 'bad_request' : status === 413 ? 'too_large' : status === 422 ? 'rejected' : error?.body?.reason
   const reason = typeof code === 'string' && REASONS.includes(code) ? code : 'unreachable'
   return { kind: 'failed', reason, cap: null, fiche: null, costUsd: null, costStatus: null, reset: false }
 }

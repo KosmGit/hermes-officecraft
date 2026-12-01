@@ -13,8 +13,8 @@ import { useT } from './useT.js'
  * The « Description » row of the Agent tab and, when the function is on and served, « Revise the description ». The model
  * proposes a new description (one call per click, light model); the user reads before / after and the reasons, may edit « after », and
  * « Apply » is `profiles.configure { description }` (that field only) through the order machine: the before / after on screen is the confirmation,
- * the 6 s window cancels, `profiles.list` is read back. « Ignore » drops the draft. The row is always there;
- * the button only when the function is offered and the bot has something to rewrite. The text is dropped as soon as the order has left.
+ * the 6 s window cancels, `profiles.list` is read back. « Ignore » drops the draft (the agent half keeps it until then, so it outlives this row). The row is always there;
+ * the button only when the function is offered and the bot has something to rewrite. The kept draft is forgotten once the order has left.
  */
 export function DescriptionRow({ agent, description, cut = false, isDefault, orders }) {
   const t = useT()
@@ -39,7 +39,7 @@ export function DescriptionRow({ agent, description, cut = false, isDefault, ord
 
   // the order has left and was done (not cancelled): the draft goes with it; cancelled: it is still there for another try
   useEffect(() => {
-    if (outcome?.verb === 'revise' && outcome.code === name && !outcome.cancelled && phase === 'review') { setPhase('idle'); setRev(null); setAfter('') }
+    if (outcome?.verb === 'revise' && outcome.code === name && !outcome.cancelled && phase === 'review') { actions.forgetDraft('revise', rev.id); setPhase('idle'); setRev(null); setAfter('') }
   }, [outcome])   // eslint-disable-line react-hooks/exhaustive-deps
   // another bot picked: nothing carried over
   useEffect(() => { token.current++; setPhase('idle'); setRefusal(null); setRev(null); setAfter(''); setSaid('') }, [name])
@@ -49,8 +49,9 @@ export function DescriptionRow({ agent, description, cut = false, isDefault, ord
 
   const show = (answer, did) => {
     const m = mergeRevise(description, answer.fiche)
-    actions.forgetDraft('revise', did)
-    if (!m.ok) { setRefusal(refusalOf({ answer, errors: m.errors })); setPhase('refused'); setSaid(''); return }
+    // the agent half keeps the revision (it was paid for) until Apply or Ignore: a tab change, a closed drawer or a folded panel unmounts this row,
+    // and the offer (`pendingOffer`) shows it again; only a revision that cannot be shown is forgotten here
+    if (!m.ok) { actions.forgetDraft('revise', did); setRefusal(refusalOf({ answer, errors: m.errors })); setPhase('refused'); setSaid(''); return }
     setRev({ id: did, before: m.before, after: m.after, changes: m.changes })
     setAfter(m.after)
     setRefusal(null)
@@ -77,7 +78,7 @@ export function DescriptionRow({ agent, description, cut = false, isDefault, ord
     if (!got) { setRefusal(refusalOf({ answer: { reason: 'expired' } })); setPhase('refused'); actions.forgetDraft('revise', did); return }
     show({ fiche: got.fiche }, did)
   }
-  const ignore = () => { setPhase('idle'); setRev(null); setAfter(''); setSaid('ignored') }
+  const ignore = () => { if (rev) actions.forgetDraft('revise', rev.id); setPhase('idle'); setRev(null); setAfter(''); setSaid('ignored') }
   const apply = () => { if (reviseApplicable(rev?.before, after) && !busy) orders.requestRevise(name, after.trim()) }
 
   const reviewing = phase === 'review' && rev

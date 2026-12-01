@@ -1305,6 +1305,9 @@ export const en = {
       not_allowed: 'Hermes did not allow this call.',
       busy: 'Another call is in progress: try again in a moment.',
       unreachable: 'Officecraft’s agent half did not answer.',
+      bad_request: 'The agent half rejected the request as malformed: nothing was sent to the model.',
+      too_large: 'The request is too large for the agent half: shorten the text and try again.',
+      rejected: 'The agent half refused a field of the request (for example an empty title or bot): nothing was sent to the model.',
       expired: 'This draft is no longer kept (30 minutes passed, or Hermes restarted).',
       shape: 'Draft rejected: the answer was not in the expected format.',
       title_long: 'Draft rejected: title too long.',
@@ -1457,7 +1460,10 @@ export const en = {
         card_gone: 'That card is no longer in the draft: nothing was applied.',
         blank: 'The instructions cannot be empty.',
         long: 'The instructions are over 8,000 characters.',
-        chars: 'The instructions contain a control or invisible character, which Officecraft does not accept.'
+        chars: 'The instructions contain a control or invisible character, which Officecraft does not accept.',
+        need_goal: 'Write the campaign objective first: the model needs it to rewrite this card.',
+        need_title: 'Give this card a title first: the model needs it to rewrite the instructions.',
+        need_who: 'Choose the bot for this card first: the model needs it to rewrite the instructions.'
       }
     },
     lint: {
@@ -1475,6 +1481,10 @@ export const en = {
       none: 'No remarks. Nothing to report.',
       cleared: 'The draft changed: the remarks were cleared. Review again if you want.',
       rule: 'These remarks apply to this draft only: they are cleared as soon as a card, a phase, a bot, a model or a dependency changes.',
+      err: {
+        need_title: 'Give every card a title before the review: at least one is empty.',
+        need_who: 'Choose a bot for every card before the review: at least one has none.'
+      },
       intact: 'draft unchanged'
     },
     live: {
@@ -1524,7 +1534,10 @@ export const en = {
       timeout: 'The model took too long. Nothing changed in the office.',
       not_allowed: 'Hermes did not allow this call.',
       busy: 'Another call is in progress: try again in a moment.',
-      unreachable: 'The agent half did not answer. Nothing changed in the office.'
+      unreachable: 'The agent half did not answer. Nothing changed in the office.',
+      bad_request: 'The agent half rejected the request as malformed. Nothing changed in the office.',
+      too_large: 'The request is too large for the agent half. Nothing changed in the office.',
+      rejected: 'The agent half refused a field of the request. Nothing changed in the office.'
     },
     decor: {
       open: 'Decorate',

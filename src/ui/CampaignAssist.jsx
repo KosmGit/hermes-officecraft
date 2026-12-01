@@ -8,7 +8,7 @@ import { NOTES_MAX, emptyMarks, markedFields, pruneMarks, validateMarks } from '
 import {
   applyBodyText, bodyApplicable, cgRefusalOf, clearMarks, keepLint, keepMarks, lintShown, lintSignature, mergeMarks, planApply, proposalSummary, recallMarks, reviewIds, sameMarks
 } from '../core/llmCampaignUi.js'
-import { applyCardbody } from '../core/llmReview.js'
+import { applyCardbody, cardGaps, lintGaps } from '../core/llmReview.js'
 import { newId } from '../data/uuid.js'
 import { useLlmActions } from '../data/llm.js'
 import { useCampaignLlm } from '../data/llmCampaign.js'
@@ -138,7 +138,10 @@ export function useCampaignAssist({ state, open, step, draft, setDraft, bots, bo
   const askBody = async cardId => {
     const d = live.current.draft
     const card = d.cards.find(c => c.id === cardId && c.kind !== 'guard')
-    if (!card || !d.goal.trim() || bd.phase === 'wait') return
+    if (!card || bd.phase === 'wait') return
+    // a card the agent half would refuse (no objective, no title, no bot) is refused here, with what to fill in; nothing is sent
+    const gaps = cardGaps(card, d.goal)
+    if (gaps.length) { btoken.current++; setBd({ phase: 'refused', card: cardId, since: 0, refusal: { key: `llm.body.err.need_${gaps[0]}`, code: `need_${gaps[0]}`, calls: 0 }, before: '', after: '', text: '' }); say(''); return }
     const mine = ++btoken.current
     const id = newId()
     setBd({ phase: 'wait', card: cardId, since: Date.now(), refusal: null, before: '', after: '', text: '' })
@@ -175,6 +178,8 @@ export function useCampaignAssist({ state, open, step, draft, setDraft, bots, bo
   const askLint = async () => {
     if (lint.phase === 'wait') return
     const d = live.current.draft
+    const gaps = lintGaps(d)
+    if (gaps.length) { ltoken.current++; setLint({ phase: 'refused', since: 0, refusal: { key: `llm.lint.err.need_${gaps[0]}`, code: `need_${gaps[0]}`, calls: 0 }, kept: null, cleared: false }); setLintSel(null); say(''); return }
     const sig = lintSignature(d)
     const mine = ++ltoken.current
     const id = newId()

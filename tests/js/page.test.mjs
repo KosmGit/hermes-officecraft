@@ -32,10 +32,10 @@ test('panelCloseEffects: the focus always goes back to the toggle; narrow closes
   assert.deepEqual(panelCloseEffects({ narrow: false }), { closeDrawer: false, foldPanel: true, focusToggle: true })
 })
 test('drawerKeyCloses: only Escape, only while a narrow drawer is open', () => {
-  assert.equal(drawerKeyCloses({ narrow: true, drawerOpen: true }, 'Escape'), true)
-  assert.equal(drawerKeyCloses({ narrow: true, drawerOpen: true }, 'Enter'), false)
-  assert.equal(drawerKeyCloses({ narrow: true, drawerOpen: false }, 'Escape'), false)
-  assert.equal(drawerKeyCloses({ narrow: false, drawerOpen: true }, 'Escape'), false)
+  assert.equal(drawerKeyCloses({ narrow: true, drawerOpen: true }, { key: 'Escape' }), true)
+  assert.equal(drawerKeyCloses({ narrow: true, drawerOpen: true }, { key: 'Enter' }), false)
+  assert.equal(drawerKeyCloses({ narrow: true, drawerOpen: false }, { key: 'Escape' }), false)
+  assert.equal(drawerKeyCloses({ narrow: false, drawerOpen: true }, { key: 'Escape' }), false)
 })
 
 /* ---------- bodyOf / pageModel ---------- */

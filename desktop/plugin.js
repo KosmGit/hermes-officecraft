@@ -74,8 +74,8 @@ function cleanCommand(value) {
   const lines = text3.split("\n");
   if (lines.length > COMMAND_MAX_LINES) text3 = lines.slice(0, COMMAND_MAX_LINES).join("\n");
   if (text3.length > COMMAND_MAX_CHARS) text3 = text3.slice(0, COMMAND_MAX_CHARS).replace(/[\uD800-\uDBFF]$/, "");
-  const cut3 = text3.length < all.length;
-  return { text: cut3 ? text3.trimEnd() + COMMAND_CUT_MARK : text3, cut: cut3 };
+  const cut4 = text3.length < all.length;
+  return { text: cut4 ? text3.trimEnd() + COMMAND_CUT_MARK : text3, cut: cut4 };
 }
 function commandLine(command) {
   const lines = str(command).split("\n").map((line) => line.trim()).filter(Boolean);
@@ -2264,7 +2264,7 @@ function withModelRoles(profiles, roles) {
   for (const [name, r] of Object.entries(roles || {})) out[name] = { ...out[name] || {}, ...r };
   return out;
 }
-var REASONS2 = Object.freeze(["disabled", "unavailable", "cap_reached", "too_soon", "unchanged", "nothing_to_send", "invalid_output", "model_error", "timeout", "not_allowed", "busy", "unreachable"]);
+var REASONS2 = Object.freeze(["disabled", "unavailable", "cap_reached", "too_soon", "unchanged", "nothing_to_send", "invalid_output", "model_error", "timeout", "not_allowed", "busy", "unreachable", "bad_request", "too_large", "rejected"]);
 function readAnswer2(body) {
   if (!body || typeof body !== "object" || typeof body.result !== "string") return null;
   const kind = ["done", "refused", "failed"].includes(body.result) ? body.result : null;
@@ -2282,7 +2282,7 @@ function readAnswer2(body) {
 }
 function answerOfError(error) {
   const status = Number(error?.status ?? (String(error?.message ?? "").match(/^(\d{3})\b/) || [])[1]);
-  const code = status === 409 ? "busy" : error?.body?.reason;
+  const code = status === 409 ? "busy" : status === 400 ? "bad_request" : status === 413 ? "too_large" : status === 422 ? "rejected" : error?.body?.reason;
   const reason = typeof code === "string" && REASONS2.includes(code) ? code : "unreachable";
   return { kind: "failed", reason, cap: null, fiche: null, costUsd: null, costStatus: null, reset: false };
 }
@@ -4541,7 +4541,7 @@ function toReplay(body) {
   }));
   const sessions = (Array.isArray(body.sessions) ? body.sessions : []).filter((s) => Array.isArray(s) && ms(s[2]) != null).map((s) => ({ profile: text(s[0]), source: text(s[1], 32), startMs: ms(s[2]), endMs: ms(s[3]) }));
   const crons = (Array.isArray(body.crons) ? body.crons : []).filter((c) => Array.isArray(c) && ms(c[2]) != null && typeof c[1] === "string").map((c) => ({ profile: text(c[0]), name: text(c[1]), ms: ms(c[2]), ok: c[3] === 1 || c[3] === true }));
-  const cut3 = body.truncated && typeof body.truncated === "object" ? ms(body.truncated.at) : null;
+  const cut4 = body.truncated && typeof body.truncated === "object" ? ms(body.truncated.at) : null;
   return {
     ok: true,
     atMs: ms(body.at),
@@ -4551,7 +4551,7 @@ function toReplay(body) {
     orders: orders.sort((a, b) => a.ms - b.ms),
     sessions: sessions.sort((a, b) => a.startMs - b.startMs),
     crons: crons.sort((a, b) => a.ms - b.ms),
-    truncatedAt: cut3,
+    truncatedAt: cut4,
     partial: toPartial(body.partial) ?? []
   };
 }
@@ -6386,6 +6386,9 @@ var en = {
       not_allowed: "Hermes did not allow this call.",
       busy: "Another call is in progress: try again in a moment.",
       unreachable: "Officecraft’s agent half did not answer.",
+      bad_request: "The agent half rejected the request as malformed: nothing was sent to the model.",
+      too_large: "The request is too large for the agent half: shorten the text and try again.",
+      rejected: "The agent half refused a field of the request (for example an empty title or bot): nothing was sent to the model.",
       expired: "This draft is no longer kept (30 minutes passed, or Hermes restarted).",
       shape: "Draft rejected: the answer was not in the expected format.",
       title_long: "Draft rejected: title too long.",
@@ -6538,7 +6541,10 @@ var en = {
         card_gone: "That card is no longer in the draft: nothing was applied.",
         blank: "The instructions cannot be empty.",
         long: "The instructions are over 8,000 characters.",
-        chars: "The instructions contain a control or invisible character, which Officecraft does not accept."
+        chars: "The instructions contain a control or invisible character, which Officecraft does not accept.",
+        need_goal: "Write the campaign objective first: the model needs it to rewrite this card.",
+        need_title: "Give this card a title first: the model needs it to rewrite the instructions.",
+        need_who: "Choose the bot for this card first: the model needs it to rewrite the instructions."
       }
     },
     lint: {
@@ -6556,6 +6562,10 @@ var en = {
       none: "No remarks. Nothing to report.",
       cleared: "The draft changed: the remarks were cleared. Review again if you want.",
       rule: "These remarks apply to this draft only: they are cleared as soon as a card, a phase, a bot, a model or a dependency changes.",
+      err: {
+        need_title: "Give every card a title before the review: at least one is empty.",
+        need_who: "Choose a bot for every card before the review: at least one has none."
+      },
       intact: "draft unchanged"
     },
     live: {
@@ -6605,7 +6615,10 @@ var en = {
       timeout: "The model took too long. Nothing changed in the office.",
       not_allowed: "Hermes did not allow this call.",
       busy: "Another call is in progress: try again in a moment.",
-      unreachable: "The agent half did not answer. Nothing changed in the office."
+      unreachable: "The agent half did not answer. Nothing changed in the office.",
+      bad_request: "The agent half rejected the request as malformed. Nothing changed in the office.",
+      too_large: "The request is too large for the agent half. Nothing changed in the office.",
+      rejected: "The agent half refused a field of the request. Nothing changed in the office."
     },
     decor: {
       open: "Decorate",
@@ -8166,6 +8179,9 @@ var es = {
       not_allowed: "Hermes no permitió esta llamada.",
       busy: "Hay otra llamada en curso: inténtalo de nuevo en un momento.",
       unreachable: "La parte Agente de Officecraft no respondió.",
+      bad_request: "La parte Agente rechazó la solicitud por mal formada: no se envió nada al modelo.",
+      too_large: "La solicitud es demasiado grande para la parte Agente: acorta el texto e inténtalo de nuevo.",
+      rejected: "La parte Agente rechazó un campo de la solicitud (por ejemplo un título o un bot vacío): no se envió nada al modelo.",
       expired: "Este borrador ya no se conserva (pasaron 30 minutos o Hermes se reinició).",
       shape: "Borrador rechazado: la respuesta no tenía la forma esperada.",
       title_long: "Borrador rechazado: título demasiado largo.",
@@ -8318,7 +8334,10 @@ var es = {
         card_gone: "Esa tarjeta ya no está en el borrador: no se ha aplicado nada.",
         blank: "Las instrucciones no pueden estar vacías.",
         long: "Las instrucciones superan los 8 000 caracteres.",
-        chars: "Las instrucciones contienen un carácter de control o invisible, que Officecraft rechaza."
+        chars: "Las instrucciones contienen un carácter de control o invisible, que Officecraft rechaza.",
+        need_goal: "Escribe primero el objetivo de la campaña: el modelo lo necesita para reescribir esta ficha.",
+        need_title: "Ponle primero un título a esta ficha: el modelo lo necesita para reescribir las instrucciones.",
+        need_who: "Elige primero el bot de esta ficha: el modelo lo necesita para reescribir las instrucciones."
       }
     },
     lint: {
@@ -8336,6 +8355,10 @@ var es = {
       none: "Ninguna observación: nada que señalar.",
       cleared: "El borrador ha cambiado: las observaciones se han borrado. Vuelve a revisar si quieres.",
       rule: "Estas observaciones valen solo para este borrador: se borran en cuanto cambia una tarjeta, una fase, un bot, un modelo o una dependencia.",
+      err: {
+        need_title: "Pon un título a cada ficha antes de la revisión: al menos una está vacía.",
+        need_who: "Elige un bot para cada ficha antes de la revisión: al menos una no tiene."
+      },
       intact: "borrador intacto"
     },
     live: {
@@ -8385,7 +8408,10 @@ var es = {
       timeout: "El modelo tardó demasiado. Nada cambió en la oficina.",
       not_allowed: "Hermes no permitió esta llamada.",
       busy: "Hay otra llamada en curso: inténtalo de nuevo en un momento.",
-      unreachable: "La parte Agente no respondió. Nada cambió en la oficina."
+      unreachable: "La parte Agente no respondió. Nada cambió en la oficina.",
+      bad_request: "La parte Agente rechazó la solicitud por mal formada. Nada cambió en la oficina.",
+      too_large: "La solicitud es demasiado grande para la parte Agente. Nada cambió en la oficina.",
+      rejected: "La parte Agente rechazó un campo de la solicitud. Nada cambió en la oficina."
     },
     decor: {
       open: "Decorar",
@@ -9947,6 +9973,9 @@ var fr = {
       not_allowed: "Hermes n’a pas autorisé cet appel.",
       busy: "Un autre appel est en cours : réessayez dans un instant.",
       unreachable: "La partie agent d’Officecraft n’a pas répondu.",
+      bad_request: "La partie agent a rejeté la requête comme mal formée : rien n’a été envoyé au modèle.",
+      too_large: "La requête est trop volumineuse pour la partie agent : raccourcissez le texte et réessayez.",
+      rejected: "La partie agent a refusé un champ de la requête (par exemple un titre ou un bot vide) : rien n’a été envoyé au modèle.",
       expired: "Ce brouillon n’est plus disponible (30 minutes écoulées, ou Hermes a redémarré).",
       shape: "Brouillon refusé : la réponse n’avait pas la forme attendue.",
       title_long: "Brouillon refusé : titre trop long.",
@@ -10099,7 +10128,10 @@ var fr = {
         card_gone: "Cette carte n’est plus dans le brouillon : rien n’a été appliqué.",
         blank: "Les consignes ne peuvent pas être vides.",
         long: "Les consignes dépassent 8 000 caractères.",
-        chars: "Les consignes contiennent un caractère de contrôle ou invisible, qu’Officecraft refuse."
+        chars: "Les consignes contiennent un caractère de contrôle ou invisible, qu’Officecraft refuse.",
+        need_goal: "Écrivez d’abord l’objectif de la campagne : le modèle en a besoin pour réécrire cette fiche.",
+        need_title: "Donnez d’abord un titre à cette fiche : le modèle en a besoin pour réécrire les consignes.",
+        need_who: "Choisissez d’abord le bot de cette fiche : le modèle en a besoin pour réécrire les consignes."
       }
     },
     lint: {
@@ -10117,6 +10149,10 @@ var fr = {
       none: "Aucune remarque : rien à signaler.",
       cleared: "Le brouillon a changé : les remarques ont été effacées. Relancez la relecture si besoin.",
       rule: "Ces remarques valent pour ce brouillon seulement : elles s’effacent dès qu’une carte, une phase, un bot, un modèle ou une dépendance change.",
+      err: {
+        need_title: "Donnez un titre à chaque fiche avant la revue : au moins une est vide.",
+        need_who: "Choisissez un bot pour chaque fiche avant la revue : au moins une n’en a pas."
+      },
       intact: "brouillon intact"
     },
     live: {
@@ -10166,7 +10202,10 @@ var fr = {
       timeout: "Le modèle a mis trop de temps. Rien n’a changé dans le bureau.",
       not_allowed: "Hermes n’a pas autorisé cet appel.",
       busy: "Un autre appel est en cours : réessayez dans un instant.",
-      unreachable: "La partie agent n’a pas répondu. Rien n’a changé dans le bureau."
+      unreachable: "La partie agent n’a pas répondu. Rien n’a changé dans le bureau.",
+      bad_request: "La partie agent a rejeté la requête comme mal formée. Rien n’a changé dans le bureau.",
+      too_large: "La requête est trop volumineuse pour la partie agent. Rien n’a changé dans le bureau.",
+      rejected: "La partie agent a refusé un champ de la requête. Rien n’a changé dans le bureau."
     },
     decor: {
       open: "Décorer",
@@ -10720,9 +10759,9 @@ function ontime(ctx) {
   if (!ctx.hasRunTask) return { value: 0, unavailable: true };
   const seen = /* @__PURE__ */ new Set();
   const list = ctx.runs.map((r) => {
-    const k = cardKey2(r.board, r.task);
-    const retry = seen.has(k);
-    seen.add(k);
+    const k = r.task == null || r.task === "" ? null : cardKey2(r.board, r.task);
+    const retry = k != null && seen.has(k);
+    if (k != null) seen.add(k);
     return { ok: r.outcome !== "timed_out" && !retry, ms: r.endedMs };
   });
   const { best, hit } = streakOf(list, RULES_V2.ontimeRuns);
@@ -11729,7 +11768,7 @@ function bodyOf({ isLoading, isError, hasData, deskCount }) {
   return "office";
 }
 var panelCloseEffects = ({ narrow }) => ({ closeDrawer: Boolean(narrow), foldPanel: !narrow, focusToggle: true });
-var drawerKeyCloses = ({ narrow, drawerOpen }, key) => key === "Escape" && Boolean(narrow) && Boolean(drawerOpen);
+var drawerKeyCloses = ({ narrow, drawerOpen }, e) => Boolean(e) && e.key === "Escape" && !e.ctrlKey && !e.altKey && !e.metaKey && !e.isComposing && !e.defaultPrevented && Boolean(narrow) && Boolean(drawerOpen);
 var PANEL_MEDIUM_AT = 1320;
 var PANEL_WIDE_AT = 1500;
 var panelWidthOf = (paneW) => paneW <= PANEL_MEDIUM_AT ? 328 : paneW >= PANEL_WIDE_AT ? 400 : 360;
@@ -17767,10 +17806,20 @@ var LANGS3 = ["en", "fr", "es"];
 var lang3 = (l) => LANGS3.includes(l) ? l : "en";
 var isObject3 = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 var sameKeys2 = (o, keys) => isObject3(o) && Object.keys(o).length === keys.length && keys.every((k) => Object.hasOwn(o, k));
+var cut3 = (text3, max) => text3.length <= max ? text3 : Array.from(text3).slice(0, max).join("");
+var cardGaps = (card, goal) => [
+  ...String(goal ?? "").trim() ? [] : ["goal"],
+  ...String(card?.title ?? "").trim() ? [] : ["title"],
+  ...String(card?.who ?? "").trim() ? [] : ["who"]
+];
+function lintGaps(draft) {
+  const work = workCards(draft);
+  return [...work.some((c) => !String(c.title ?? "").trim()) ? ["title"] : [], ...work.some((c) => !String(c.who ?? "").trim()) ? ["who"] : []];
+}
 var cardbodyBody = (id, goal, card, l) => ({
   id,
-  goal: String(goal ?? "").trim().slice(0, MAX_GOAL),
-  card: { ref: String(card?.id ?? ""), title: String(card?.title ?? "").trim().slice(0, MAX_TITLE), who: String(card?.who ?? ""), body: String(card?.body ?? "").slice(0, MAX_BODY) },
+  goal: cut3(String(goal ?? "").trim(), MAX_GOAL),
+  card: { ref: String(card?.id ?? ""), title: cut3(String(card?.title ?? "").trim(), MAX_TITLE), who: String(card?.who ?? ""), body: cut3(String(card?.body ?? ""), MAX_BODY) },
   lang: lang3(l)
 });
 var readCardbodyFiche = (f) => sameKeys2(f, ["body"]) && typeof f.body === "string" ? { body: f.body } : null;
@@ -17793,11 +17842,11 @@ function lintBody(id, draft, l, prices = {}) {
   const cards = work.map((c) => ({
     ref: c.id,
     phase: c.phase,
-    title: String(c.title ?? "").trim().slice(0, MAX_TITLE),
+    title: cut3(String(c.title ?? "").trim(), MAX_TITLE),
     who: String(c.who ?? ""),
     model: String(c.model ?? ""),
     parents: c.parents.filter((p) => ids.has(p)),
-    body: String(c.body ?? "").slice(0, LINT_BODY_SENT)
+    body: cut3(String(c.body ?? ""), LINT_BODY_SENT)
   }));
   const pinned = [...new Set(cards.map((c) => c.model).filter(Boolean))];
   const out = {};
@@ -17863,7 +17912,7 @@ var MERGE_ERRORS = Object.freeze([
   "model_pair"
 ]);
 var REFUSAL_CODES = Object.freeze([...REASONS2, ...MERGE_ERRORS, "expired"]);
-var NOT_CALLED = /* @__PURE__ */ new Set(["disabled", "unavailable", "cap_reached", "too_soon", "unchanged", "nothing_to_send", "not_allowed", "busy", "unreachable", "expired"]);
+var NOT_CALLED = /* @__PURE__ */ new Set(["disabled", "unavailable", "cap_reached", "too_soon", "unchanged", "nothing_to_send", "not_allowed", "busy", "unreachable", "bad_request", "too_large", "rejected", "expired"]);
 function refusalOf({ answer = null, errors = null } = {}) {
   if (errors?.length) return { code: errors[0], calls: answer?.retried ? 2 : 1, action: "ask", cap: null, all: [...errors] };
   const code = REFUSAL_CODES.includes(answer?.reason) ? answer.reason : "model_error";
@@ -17880,7 +17929,7 @@ function formatWait(seconds) {
   return s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, "0")} s`;
 }
 var canRevise = (state2, agent) => workReady(state2, "revise") && Boolean(agent?.name) && !(agent.isDefault && !String(agent.description ?? "").trim());
-var shownDescription = (text3, cut3 = false) => String(text3 ?? "").trim() ? `${String(text3).trim()}${cut3 ? "…" : ""}` : "—";
+var shownDescription = (text3, cut4 = false) => String(text3 ?? "").trim() ? `${String(text3).trim()}${cut4 ? "…" : ""}` : "—";
 function reviseApplicable(before, after) {
   const a = String(after ?? "").trim();
   return a.length > 0 && a.length <= DESCRIPTION_MAX2 && a !== String(before ?? "").trim();
@@ -18197,7 +18246,14 @@ function useCampaignAssist({ state: state2, open, step, draft, setDraft, bots, b
   const askBody = async (cardId) => {
     const d = live.current.draft;
     const card = d.cards.find((c) => c.id === cardId && c.kind !== "guard");
-    if (!card || !d.goal.trim() || bd.phase === "wait") return;
+    if (!card || bd.phase === "wait") return;
+    const gaps = cardGaps(card, d.goal);
+    if (gaps.length) {
+      btoken.current++;
+      setBd({ phase: "refused", card: cardId, since: 0, refusal: { key: `llm.body.err.need_${gaps[0]}`, code: `need_${gaps[0]}`, calls: 0 }, before: "", after: "", text: "" });
+      say2("");
+      return;
+    }
     const mine = ++btoken.current;
     const id = newId();
     setBd({ phase: "wait", card: cardId, since: Date.now(), refusal: null, before: "", after: "", text: "" });
@@ -18253,6 +18309,14 @@ function useCampaignAssist({ state: state2, open, step, draft, setDraft, bots, b
   const askLint = async () => {
     if (lint.phase === "wait") return;
     const d = live.current.draft;
+    const gaps = lintGaps(d);
+    if (gaps.length) {
+      ltoken.current++;
+      setLint({ phase: "refused", since: 0, refusal: { key: `llm.lint.err.need_${gaps[0]}`, code: `need_${gaps[0]}`, calls: 0 }, kept: null, cleared: false });
+      setLintSel(null);
+      say2("");
+      return;
+    }
     const sig = lintSignature(d);
     const mine = ++ltoken.current;
     const id = newId();
@@ -20943,7 +21007,7 @@ function Face({ agent }) {
 // src/ui/ReviseBox.jsx
 import { useEffect as useEffect13, useId as useId11, useRef as useRef16, useState as useState13 } from "react";
 import { Fragment as Fragment10, jsx as jsx16, jsxs as jsxs14 } from "react/jsx-runtime";
-function DescriptionRow({ agent, description, cut: cut3 = false, isDefault, orders }) {
+function DescriptionRow({ agent, description, cut: cut4 = false, isDefault, orders }) {
   const t = useT();
   const id = useId11();
   const query = useLlm();
@@ -20965,6 +21029,7 @@ function DescriptionRow({ agent, description, cut: cut3 = false, isDefault, orde
   const outcome = orders?.state?.outcome;
   useEffect13(() => {
     if (outcome?.verb === "revise" && outcome.code === name && !outcome.cancelled && phase === "review") {
+      actions.forgetDraft("revise", rev.id);
       setPhase("idle");
       setRev(null);
       setAfter("");
@@ -20982,8 +21047,8 @@ function DescriptionRow({ agent, description, cut: cut3 = false, isDefault, orde
   const offerHere = offer && offer.target === name ? offer : null;
   const show = (answer, did) => {
     const m = mergeRevise(description, answer.fiche);
-    actions.forgetDraft("revise", did);
     if (!m.ok) {
+      actions.forgetDraft("revise", did);
       setRefusal(refusalOf({ answer, errors: m.errors }));
       setPhase("refused");
       setSaid("");
@@ -21025,6 +21090,7 @@ function DescriptionRow({ agent, description, cut: cut3 = false, isDefault, orde
     show({ fiche: got.fiche }, did);
   };
   const ignore = () => {
+    if (rev) actions.forgetDraft("revise", rev.id);
     setPhase("idle");
     setRev(null);
     setAfter("");
@@ -21038,7 +21104,7 @@ function DescriptionRow({ agent, description, cut: cut3 = false, isDefault, orde
   return /* @__PURE__ */ jsxs14(Fragment10, { children: [
     /* @__PURE__ */ jsx16("dt", { children: t("ux.agent.description") }),
     /* @__PURE__ */ jsxs14("dd", { "data-insp-description": true, children: [
-      /* @__PURE__ */ jsx16("span", { "data-insp-description-text": true, children: reviewing ? /* @__PURE__ */ jsx16("small", { children: t("llm.revise.reviewing") }) : shownDescription(description, cut3) }),
+      /* @__PURE__ */ jsx16("span", { "data-insp-description-text": true, children: reviewing ? /* @__PURE__ */ jsx16("small", { children: t("llm.revise.reviewing") }) : shownDescription(description, cut4) }),
       offered && !reviewing ? /* @__PURE__ */ jsxs14(
         "button",
         {
@@ -21078,7 +21144,7 @@ function DescriptionRow({ agent, description, cut: cut3 = false, isDefault, orde
       ] }),
       /* @__PURE__ */ jsxs14("div", { className: "oc-lm-ba", children: [
         /* @__PURE__ */ jsx16("span", { className: "k", children: t("llm.revise.before") }),
-        /* @__PURE__ */ jsx16("p", { className: "oc-lm-before", "data-revise-before": true, children: shownDescription(rev.before, cut3) })
+        /* @__PURE__ */ jsx16("p", { className: "oc-lm-before", "data-revise-before": true, children: shownDescription(rev.before, cut4) })
       ] }),
       /* @__PURE__ */ jsxs14("div", { className: "oc-lm-ba", children: [
         /* @__PURE__ */ jsx16("label", { className: "k", htmlFor: `${id}-after`, children: t("llm.revise.after") }),
@@ -21362,7 +21428,7 @@ function Clamped({ text: text3, className, tip, more, less, button, children }) 
   const id = useId13();
   const ref = useRef17(null);
   const [whole, setWhole] = useState15(false);
-  const [cut3, setCut] = useState15(false);
+  const [cut4, setCut] = useState15(false);
   useLayoutEffect6(() => {
     const p = ref.current;
     if (!p || whole) return void 0;
@@ -21378,7 +21444,7 @@ function Clamped({ text: text3, className, tip, more, less, button, children }) 
       children,
       text3
     ] }),
-    cut3 || whole ? /* @__PURE__ */ jsx19("button", { type: "button", className: "ux-lnk ux-dc-more", ...button, "aria-expanded": whole, "aria-controls": id, onClick: () => setWhole((v) => !v), children: whole ? less : more }) : null
+    cut4 || whole ? /* @__PURE__ */ jsx19("button", { type: "button", className: "ux-lnk ux-dc-more", ...button, "aria-expanded": whole, "aria-controls": id, onClick: () => setWhole((v) => !v), children: whole ? less : more }) : null
   ] });
 }
 function DecisionFrame({ id, attrs = {}, board, grouped, filtered = false, kind, code, title, summary: summary2, reason = null, detail = null, holds = null, sinceMs, ageTip, nowMs, agent, whoText: whoText2 = null, sceneAgent, open, target: target2, unverified, children, t }) {
@@ -28068,7 +28134,7 @@ function OfficePage({ ctx }) {
     if (!(narrow && drawerOpen)) return void 0;
     headRef.current?.focus();
     const onKey = (e) => {
-      if (!drawerKeyCloses({ narrow, drawerOpen }, e.key)) return;
+      if (!drawerKeyCloses({ narrow, drawerOpen }, e)) return;
       setDrawerOpen(false);
       toggleRef.current?.focus();
     };

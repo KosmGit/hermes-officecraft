@@ -31,8 +31,12 @@ export function bodyOf({ isLoading, isError, hasData, deskCount }) {
 /** What closing the side panel does: the drawer of a narrow pane closes, a wide panel folds (a preference), and the focus always goes back to the toggle. */
 export const panelCloseEffects = ({ narrow }) => ({ closeDrawer: Boolean(narrow), foldPanel: !narrow, focusToggle: true })
 
-/** Escape closes the drawer, only while the narrow drawer is open. */
-export const drawerKeyCloses = ({ narrow, drawerOpen }, key) => key === 'Escape' && Boolean(narrow) && Boolean(drawerOpen)
+/**
+ * Escape closes the drawer, only while the narrow drawer is open, by the dialogs' rule (ui/dialogKeys.js `escapeCloses`): an Escape that ends an
+ * input-method composition, comes with a modifier, or was already handled by a field (`defaultPrevented`) is not a close. `e` = the key event.
+ */
+export const drawerKeyCloses = ({ narrow, drawerOpen }, e) =>
+  Boolean(e) && e.key === 'Escape' && !e.ctrlKey && !e.altKey && !e.metaKey && !e.isComposing && !e.defaultPrevented && Boolean(narrow) && Boolean(drawerOpen)
 
 /* ---------- the panel yields to the office ---------- */
 

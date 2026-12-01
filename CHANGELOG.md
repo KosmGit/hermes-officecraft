@@ -30,6 +30,12 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Trophy “On time”: a run that carries no card id (a board whose runs table has none) is no longer taken for a new attempt of an already-run card, so it no longer breaks the series.
+- Agent sheet, “Revise the description”: the revision stays available after the Agent tab is closed (tab change, closed drawer, folded panel); it is dropped only on Apply or Ignore.
+- Narrow view: Escape closes the side drawer by the same rule as the dialogs, so an Escape that ends an input-method composition, carries a modifier or was already handled by a field no longer closes it.
+- Campaign editor: “Rewrite the instructions” and “Review the draft” refuse a card with no title, no bot or (rewrite) no objective on the spot, naming what to fill in, instead of reporting that the agent half did not answer.
+- LLM functions: an HTTP 400, 413 or 422 from the agent half has its own message instead of “did not answer”.
+- LLM functions: the text sent to the model is cut by characters, not by UTF-16 units, so an emoji at the cut is no longer split in two (which the server refused).
 - Common room: it always has one place more than there are agents (a team of 3, 6, 10, 13 or 20 filled it exactly and nobody went for a visit).
 - Common room: an agent that gives up a visit because the time block is nearly over no longer carries its retry count into the next block, so a page open for a long time shows the same room as a fresh one.
 - Common room: an agent whose card ends no longer shares its place with the visitor it sends home for one second; the visitor leaves in the same step.

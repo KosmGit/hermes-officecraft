@@ -1307,6 +1307,9 @@ export const fr = {
       not_allowed: 'Hermes n’a pas autorisé cet appel.',
       busy: 'Un autre appel est en cours : réessayez dans un instant.',
       unreachable: 'La partie agent d’Officecraft n’a pas répondu.',
+      bad_request: 'La partie agent a rejeté la requête comme mal formée : rien n’a été envoyé au modèle.',
+      too_large: 'La requête est trop volumineuse pour la partie agent : raccourcissez le texte et réessayez.',
+      rejected: 'La partie agent a refusé un champ de la requête (par exemple un titre ou un bot vide) : rien n’a été envoyé au modèle.',
       expired: 'Ce brouillon n’est plus disponible (30 minutes écoulées, ou Hermes a redémarré).',
       shape: 'Brouillon refusé : la réponse n’avait pas la forme attendue.',
       title_long: 'Brouillon refusé : titre trop long.',
@@ -1459,7 +1462,10 @@ export const fr = {
         card_gone: 'Cette carte n’est plus dans le brouillon : rien n’a été appliqué.',
         blank: 'Les consignes ne peuvent pas être vides.',
         long: 'Les consignes dépassent 8 000 caractères.',
-        chars: 'Les consignes contiennent un caractère de contrôle ou invisible, qu’Officecraft refuse.'
+        chars: 'Les consignes contiennent un caractère de contrôle ou invisible, qu’Officecraft refuse.',
+        need_goal: 'Écrivez d’abord l’objectif de la campagne : le modèle en a besoin pour réécrire cette fiche.',
+        need_title: 'Donnez d’abord un titre à cette fiche : le modèle en a besoin pour réécrire les consignes.',
+        need_who: 'Choisissez d’abord le bot de cette fiche : le modèle en a besoin pour réécrire les consignes.'
       }
     },
     lint: {
@@ -1477,6 +1483,10 @@ export const fr = {
       none: 'Aucune remarque : rien à signaler.',
       cleared: 'Le brouillon a changé : les remarques ont été effacées. Relancez la relecture si besoin.',
       rule: 'Ces remarques valent pour ce brouillon seulement : elles s’effacent dès qu’une carte, une phase, un bot, un modèle ou une dépendance change.',
+      err: {
+        need_title: 'Donnez un titre à chaque fiche avant la revue : au moins une est vide.',
+        need_who: 'Choisissez un bot pour chaque fiche avant la revue : au moins une n’en a pas.'
+      },
       intact: 'brouillon intact'
     },
     live: {
@@ -1526,7 +1536,10 @@ export const fr = {
       timeout: 'Le modèle a mis trop de temps. Rien n’a changé dans le bureau.',
       not_allowed: 'Hermes n’a pas autorisé cet appel.',
       busy: 'Un autre appel est en cours : réessayez dans un instant.',
-      unreachable: 'La partie agent n’a pas répondu. Rien n’a changé dans le bureau.'
+      unreachable: 'La partie agent n’a pas répondu. Rien n’a changé dans le bureau.',
+      bad_request: 'La partie agent a rejeté la requête comme mal formée. Rien n’a changé dans le bureau.',
+      too_large: 'La requête est trop volumineuse pour la partie agent. Rien n’a changé dans le bureau.',
+      rejected: 'La partie agent a refusé un champ de la requête. Rien n’a changé dans le bureau.'
     },
     decor: {
       open: 'Décorer',

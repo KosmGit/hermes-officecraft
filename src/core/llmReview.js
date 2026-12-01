@@ -24,11 +24,29 @@ const lang = l => (LANGS.includes(l) ? l : 'en')
 const isObject = v => v !== null && typeof v === 'object' && !Array.isArray(v)
 const sameKeys = (o, keys) => isObject(o) && Object.keys(o).length === keys.length && keys.every(k => Object.hasOwn(o, k))
 
+/** `text` cut to `max` characters as the agent half counts them (code points): never between the two halves of a pair, which JSON would carry as a lone surrogate the server refuses. */
+const cut = (text, max) => (text.length <= max ? text : Array.from(text).slice(0, max).join(''))
+
+/**
+ * What a card still lacks before the model can read it, in the order the editor shows it: `['goal'?, 'title'?, 'who'?]`. The agent half refuses
+ * a card with no title or no bot (HTTP 422), so the page says so before sending anything.
+ */
+export const cardGaps = (card, goal) => [
+  ...(String(goal ?? '').trim() ? [] : ['goal']),
+  ...(String(card?.title ?? '').trim() ? [] : ['title']),
+  ...(String(card?.who ?? '').trim() ? [] : ['who'])
+]
+/** What the work cards of a draft lack for the review: `['title'?, 'who'?]`, each once (any card without it). */
+export function lintGaps(draft) {
+  const work = workCards(draft)
+  return [...(work.some(c => !String(c.title ?? '').trim()) ? ['title'] : []), ...(work.some(c => !String(c.who ?? '').trim()) ? ['who'] : [])]
+}
+
 /* ---------- cardbody ---------- */
 /** The body of `POST /llm/cardbody`: the goal and ONE card of the draft (its id is the `ref`; never the id of a card of a board). */
 export const cardbodyBody = (id, goal, card, l) => ({
-  id, goal: String(goal ?? '').trim().slice(0, MAX_GOAL),
-  card: { ref: String(card?.id ?? ''), title: String(card?.title ?? '').trim().slice(0, MAX_TITLE), who: String(card?.who ?? ''), body: String(card?.body ?? '').slice(0, MAX_BODY) },
+  id, goal: cut(String(goal ?? '').trim(), MAX_GOAL),
+  card: { ref: String(card?.id ?? ''), title: cut(String(card?.title ?? '').trim(), MAX_TITLE), who: String(card?.who ?? ''), body: cut(String(card?.body ?? ''), MAX_BODY) },
   lang: lang(l)
 })
 
@@ -70,8 +88,8 @@ export function lintBody(id, draft, l, prices = {}) {
   if (!work.length || work.length > MAX_WORK_CARDS) return null
   const ids = new Set(work.map(c => c.id))
   const cards = work.map(c => ({
-    ref: c.id, phase: c.phase, title: String(c.title ?? '').trim().slice(0, MAX_TITLE), who: String(c.who ?? ''), model: String(c.model ?? ''),
-    parents: c.parents.filter(p => ids.has(p)), body: String(c.body ?? '').slice(0, LINT_BODY_SENT)
+    ref: c.id, phase: c.phase, title: cut(String(c.title ?? '').trim(), MAX_TITLE), who: String(c.who ?? ''), model: String(c.model ?? ''),
+    parents: c.parents.filter(p => ids.has(p)), body: cut(String(c.body ?? ''), LINT_BODY_SENT)
   }))
   const pinned = [...new Set(cards.map(c => c.model).filter(Boolean))]
   const out = {}

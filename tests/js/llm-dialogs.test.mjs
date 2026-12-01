@@ -106,7 +106,7 @@ test('a 409 from the host (message « 409: {"ok":false,"reason":"busy"} ») is �
   assert.equal(answerOfError(new Error('409: <html>Conflict</html>')).reason, 'busy', 'a body that is not JSON does not hide the status')
 })
 
-test('other host failures stay « unreachable »; a reason is only taken from the closed list', () => {
+test('other host failures stay « unreachable » (400, 413 and 422 have their own motive); a reason is only taken from the closed list', () => {
   for (const message of ['Failed to fetch', '500: {"detail":"boom"}', '422: {"detail":[{"msg":"x"}]}', '504: {"ok":false,"reason":"timeout"}', 'network']) {
     const reason = answerOfError(new Error(message)).reason
     assert.ok(REASONS.includes(reason), message)
@@ -114,7 +114,7 @@ test('other host failures stay « unreachable »; a reason is only taken from th
   assert.equal(answerOfError(new Error('500: {"detail":"boom"}')).reason, 'unreachable')
   assert.equal(answerOfError(new Error('Failed to fetch')).reason, 'unreachable')
   assert.equal(answerOfError(new Error('409: {"ok":false,"reason":"<img onerror=x>"}')).reason, 'busy', 'status wins, a made-up reason is never shown')
-  assert.equal(answerOfError(new Error('400: {"ok":false,"reason":"<img onerror=x>"}')).reason, 'unreachable')
+  assert.equal(answerOfError(new Error('400: {"ok":false,"reason":"<img onerror=x>"}')).reason, 'bad_request', 'a 400 has its own motive; the made-up reason is still never shown')
   assert.equal(answerOfError({ body: { ok: false, reason: 'busy' } }).reason, 'busy', 'the earlier shape (error.body) still works')
 })
 
