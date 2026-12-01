@@ -9,6 +9,7 @@ import { Spr } from '../../src/scene/raster.js'
 import { buildBase, drawScene, layoutScene, roomStep } from '../../src/scene/index.js'
 import { NOW0, sceneOf } from './helpers/walker-depth.mjs'
 
+process.env.TZ = 'UTC'   // the clock hands of the scene read the local time: the digests below are those of UTC, on every machine
 const src = f => readFileSync(new URL(`../../src/${f}`, import.meta.url), 'utf8')
 
 /** The page's cadence over a scene: the room stepped every `every` ms, one image each, drawn into the reused buffer. Returns what the images were drawn into. */
@@ -85,14 +86,14 @@ function walkingDigests() {
 }
 
 const WALKING_GOLD = {
-  '3x15-day-plain': '83d98c591529ccc4c6e4a498526d64f4ffe1fc83',
-  '3x15-day-marker': '0dc4f613a69d5c4d37de914d5ca9fd756bab0541',
-  '3x15-night-plain': '668bc7536255c8bed3232c6697b0fb3c03c22762',
-  '3x15-night-marker': 'e548c0239783bcbe525c74125e16ebd923a6c295',
-  '8x30-day-plain': '52c4513ac21e6aa2288799fb41ba67e17c71cc52',
-  '8x30-day-marker': '56fb99bf97dc1253f985d76ab5fd25ca116f8f58',
-  '8x30-night-plain': '23f666bad4134fee5af4928e1ad52a967065ab3a',
-  '8x30-night-marker': '5a68acf7258f55ed7fe6c383bd27d9143d3e595f'
+  '3x15-day-plain': '6a7dd67725120bcc538887be8617ee2550300cf8',
+  '3x15-day-marker': '998caef34703c865b66dcc1448e025f28758ee30',
+  '3x15-night-plain': '623ad5ebf157a4931fb8b7d733a5014f4fc44f3a',
+  '3x15-night-marker': 'cd199b069c7840f47d1022153103dce5e5fb3091',
+  '8x30-day-plain': '97bce0fe7d4be6dee8e71a6c4226a14c5838b406',
+  '8x30-day-marker': '95280a32d2d4b1e3ea58d1498498d3719bde2a19',
+  '8x30-night-plain': '9e2b1729bc6ba78a85f9cf519f4739b71d0bc697',
+  '8x30-night-marker': 'ce072b4456b8057f02a6c0cfe6cf3e4457d026a3'
 }
 
 test('walking rooms, day and night, with and without the state crystal, 40 images over two cycles of the animation: the bytes of the code before', () => {
