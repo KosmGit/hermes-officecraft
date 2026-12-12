@@ -1,6 +1,6 @@
 {
   "name": "hermes-officecraft",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "private": true,
   "description": "A strategy-game style control room for Hermes Agent.",
   "license": "MIT",

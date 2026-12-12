@@ -1,3 +1,3 @@
 """Backend package for Officecraft (loaded by dashboard/plugin_api.py)."""
 
-__version__ = "0.3.1"
+__version__ = "0.3.2"
