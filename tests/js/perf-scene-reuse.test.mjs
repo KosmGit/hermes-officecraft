@@ -86,14 +86,14 @@ function walkingDigests() {
 }
 
 const WALKING_GOLD = {
-  '3x15-day-plain': '6a7dd67725120bcc538887be8617ee2550300cf8',
-  '3x15-day-marker': '998caef34703c865b66dcc1448e025f28758ee30',
-  '3x15-night-plain': '623ad5ebf157a4931fb8b7d733a5014f4fc44f3a',
-  '3x15-night-marker': 'cd199b069c7840f47d1022153103dce5e5fb3091',
-  '8x30-day-plain': '97bce0fe7d4be6dee8e71a6c4226a14c5838b406',
-  '8x30-day-marker': '95280a32d2d4b1e3ea58d1498498d3719bde2a19',
-  '8x30-night-plain': '9e2b1729bc6ba78a85f9cf519f4739b71d0bc697',
-  '8x30-night-marker': 'ce072b4456b8057f02a6c0cfe6cf3e4457d026a3'
+  '3x15-day-plain': '357da02ddc02b5f071464f5d73bbbdbd9e94e89b',
+  '3x15-day-marker': '0f2be521ac291f7a6693ea4f5a984724aa9a7092',
+  '3x15-night-plain': '61b345a51c87a0c75f389fdc4f33dec293b65ff7',
+  '3x15-night-marker': 'dec33ca239028286a71c0e1d1c362b787fe35c67',
+  '8x30-day-plain': '77ad306dbe4aa224c65989bf9cfe3273da0ccea5',
+  '8x30-day-marker': 'a1a8a2e1c58e765e7378029c79b8e55e3b76fa30',
+  '8x30-night-plain': '9127bf9e68a7e1ceb141744c08fbd23785bd043e',
+  '8x30-night-marker': '9e6c127bc76987446dcef35e4736793d63381faa'
 }
 
 test('walking rooms, day and night, with and without the state crystal, 40 images over two cycles of the animation: the bytes of the code before', () => {

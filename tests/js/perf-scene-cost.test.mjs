@@ -15,9 +15,9 @@ const GOLD = {
   'small-night': '499d4097e0159be558c44acb790d8925ae0a998b',
   // retaken when the common room got its poses and its corners, when the whiteboards got their colour, then when the cabinet of a decor given
   // without medals showed its trophies again (it was empty), and when the season's tree went behind your desk (it stands behind it: the desk's
-  // papers and its red flag are no longer under the tree's pot, 85 pixels)
-  'busy-day': '0e6820d4ab8284d293d884c1b2101c0bbdc5bda0',
-  'busy-night': '380c1dc86476439e97bb538e2be6725f4af9cae7',
+  // papers and its red flag are no longer under the tree's pot, 85 pixels), and when a bot seen from behind stopped showing its folded arms
+  'busy-day': '88b85e5554294af327b18f358e869efbe834df55',
+  'busy-night': '35ddcd951e84ff6a0079c2c7362b8db9f6983884',
   'empty-day': '73c7e04fe85166e710cc423042e06ecee5761673',
   'empty-night': '7d7c617742846f848aeab2f9639e806544e397a1'
 }

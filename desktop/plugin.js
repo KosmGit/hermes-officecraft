@@ -13867,6 +13867,7 @@ function armsOf(pose, { facing, frame, step = 0, sl, sk, name = "" }) {
       const cover = [hx("#3f6fb8"), hx("#b8503f"), hx("#4f8a56"), hx("#8a5aa8"), hx("#c08a2e")][hash(name) % 5];
       A(-8, -14, -7, -10);
       A(6, -14, 7, -10);
+      if (!front) break;
       hands.rect(-7, -10, -6, -9, sk[0]).rect(5, -10, 6, -9, sk[0]);
       held2.rect(-6, -15, 5, -9, cover).rect(-5, -14, 4, -10, PAGE).rect(-1, -14, 0, -10, hx("#c9c1a8"));
       if (frame % 12 < 2) held2.rect(1, -14, 3, -13, hx("#ffffff")).rect(2, -13, 4, -11, hx("#e9e4d2"));
@@ -13908,14 +13909,16 @@ function armsOf(pose, { facing, frame, step = 0, sl, sk, name = "" }) {
     case "nap": {
       A(-7, -13, -6, -9);
       A(5, -13, 6, -9);
-      hands.rect(-3, -9, 2, -8, sk[0]);
+      if (front) hands.rect(-3, -9, 2, -8, sk[0]);
       break;
     }
     case "doze": {
       A(-7, -13, -6, -9);
       A(5, -13, 6, -9);
-      A(-6, -10, 5, -9);
-      hands.rect(-4, -9, -2, -8, sk[0]).rect(1, -9, 3, -8, sk[0]);
+      if (front) {
+        A(-6, -10, 5, -9);
+        hands.rect(-4, -9, -2, -8, sk[0]).rect(1, -9, 3, -8, sk[0]);
+      }
       break;
     }
     default:
@@ -13923,7 +13926,8 @@ function armsOf(pose, { facing, frame, step = 0, sl, sk, name = "" }) {
   }
   return { arms, hands, held: held2 };
 }
-function blanket(name) {
+function blanket(name, facing = "front") {
+  if (facing === "back") return null;
   const c = [hx("#b8503f"), hx("#3f6fb8"), hx("#4f8a56"), hx("#8a5aa8")][hash(`${name}|b`) % 4];
   const l = new Lay().rect(-6, -8, 5, -3, c);
   l.shade((x, y, k) => y === -8 ? hx("#e8e2d4") : (x + y & 3) === 0 ? hx("#2a2a30") : k);
@@ -14024,7 +14028,7 @@ function agentSprite(a, facing, frame, seatKind, opt = {}) {
   s.add(arms);
   s.add(hands);
   if (held2) s.add(held2);
-  if (pose === "nap") s.add(blanket(a.name));
+  if (pose === "nap" && facing !== "back") s.add(blanket(a.name, facing));
   const cx = 0 + hxo;
   const head = new Lay().ell(cx - 0.5, hy, 5.6, 5.2, sk[0]).shade((x, y) => x >= cx + 3 && y >= hy - 1 ? sk[1] : null);
   s.add(head);

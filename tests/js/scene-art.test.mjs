@@ -197,6 +197,15 @@ test('postures: only a sleeping bot has the still « zz » (an activity says it 
         assert.deepEqual([...s.m], [...spr(st, facing, 3, pose === 'nap' ? 'sofa' : undefined, {}, pose).m], 'a sleeper does not move')
       }
     }
+    // seen from behind, nothing held before the chest shows through the back: no folded arms, no hands, no book, no blanket
+    if (facing === 'back') {
+      const backOf = s => [...s.m].filter(([k]) => Math.abs(dx(k) + 0.5) <= 4 && dy(k) >= -11 && dy(k) <= -5)
+      for (const pose of ['nap', 'doze', 'read', 'console', 'eat', 'board']) {
+        for (const st of ['idle', 'queued']) {
+          for (const f of [0, 5, 9]) assert.deepEqual(backOf(spr(st, 'back', f, undefined, {}, pose)), backOf(spr('idle', 'back')), `back: ${st} at « ${pose} » (frame ${f}) shows only its back`)
+        }
+      }
+    }
     // an activity moves its hands: two frames differ; a pose never reaches a state that works
     for (const pose of ['console', 'eat', 'foosball', 'coffee']) assert.ok(new Set(Array.from({ length: 12 }, (_, f) => JSON.stringify([...spr('idle', facing, f, undefined, {}, pose).m]))).size > 1, `${facing}: ${pose} moves`)
     assert.deepEqual([...spr('working', facing, 1, undefined, {}, 'console').m], [...spr('working', facing, 1).m], 'a bot at work keeps its own pose')

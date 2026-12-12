@@ -5,6 +5,11 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- Common room: a bot seen from behind shows its back. One that dozes no longer has its folded arms and hands drawn
+  across its back, and the book of a reader and the blanket of a napper are hidden by the back too.
+
 ## [0.3.1] - 2026-12-11
 
 ### Fixed

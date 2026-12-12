@@ -115,7 +115,7 @@ export function agentSprite(a, facing, frame, seatKind, opt = {}) {
   s.add(arms)
   s.add(hands)
   if (held) s.add(held)
-  if (pose === 'nap') s.add(blanket(a.name))
+  if (pose === 'nap' && facing !== 'back') s.add(blanket(a.name, facing))
   // head
   const cx = 0 + hxo
   const head = new Lay().ell(cx - 0.5, hy, 5.6, 5.2, sk[0]).shade((x, y) => (x >= cx + 3 && y >= hy - 1 ? sk[1] : null))
