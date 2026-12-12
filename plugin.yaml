@@ -4,7 +4,7 @@ description: Officecraft - the pixel-art office & kanban control room for Hermes
 author: Kosm (KosmGit)
 license: MIT
 manifest_version: 1
-requires_hermes: ">=0.23.0,<0.27.0"
+requires_hermes: ">=0.23.0"
 kind: standalone
 provides_tools: []
 provides_hooks:
