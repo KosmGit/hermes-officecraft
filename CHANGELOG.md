@@ -5,6 +5,24 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-11
+
+### Fixed
+
+- Hermes Agent 1.0.0: `requires_hermes` admitted `>=0.23.0,<0.27.0`, a ceiling on a release line that never shipped —
+  Hermes went from 0.23.6 straight to 1.0.0, so the current stable refused the plugin with
+  `requires hermes >=0.23.0,<0.27.0, running 1.0.0` and nothing registered. The range is now `>=0.23.0,<1.1.0`.
+  No code change was needed: every core entry the plugin reaches is still there in 1.0.0 with the same shape —
+  the three hooks (`on_kanban_dispatch_tick`, `pre_approval_request`, `post_approval_response`), the two auxiliary
+  tasks (with `inherit_from`), `ctx.llm.complete_structured` and its keyword arguments, the capability ids
+  `llm.model_override` / `llm.provider_override`, the kanban / profile / session / usage reads, and the dashboard
+  `plugin_api.py` router mount. `hermes plugins doctor` passes on a stock 1.0.0 install, and the read routes answer
+  with real boards, profiles and sessions.
+
+### Changed
+
+- README: the version badge said 0.2.0 while the manifest said 0.3.0; it now follows the release.
+
 ## [0.3.0] - 2026-12-01
 
 ### Changed

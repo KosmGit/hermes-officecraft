@@ -1,10 +1,10 @@
 name: hermes-officecraft
-version: 0.3.0
+version: 0.3.1
 description: Officecraft - the pixel-art office & kanban control room for Hermes Agent. See what your agents and kanban chains are doing, and act on them.
 author: Kosm (KosmGit)
 license: MIT
 manifest_version: 1
-requires_hermes: ">=0.23.0,<0.27.0"
+requires_hermes: ">=0.23.0,<1.1.0"
 kind: standalone
 provides_tools: []
 provides_hooks:
