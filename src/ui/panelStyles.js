@@ -15,6 +15,8 @@ export const PANEL_CSS = `
 .oc-panel{flex:0 0 340px;width:340px;min-width:0;min-height:0;display:flex;flex-direction:column;box-sizing:border-box;border:1px solid ${EDGE};border-radius:12px;background:${CARD};color:var(--foreground);overflow:hidden}
 .oc-panel.oc-drawer{position:absolute;top:0;right:0;bottom:0;z-index:40;width:min(360px,100%);flex:none;box-shadow:0 8px 28px color-mix(in oklab, var(--foreground) 28%, transparent);animation:oc-slide .16s ease-out}
 @keyframes oc-slide{from{transform:translateX(24px);opacity:0}to{transform:none;opacity:1}}
+/* the drawer of a pane touching the window's top-right corner starts under the − □ × of Hermes Desktop 1.0 (see .ux-top in pageStyles.js) */
+:root[data-window-controls-end] [data-window-top][data-window-end] .oc-panel.oc-drawer{top:var(--window-native-top, 0px)}
 @media (prefers-reduced-motion: reduce){.oc-panel.oc-drawer{animation:none}}
 .oc-phead{flex:0 0 auto;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px 8px 14px;border-bottom:1px solid ${EDGE}}
 .oc-phead h2{margin:0;font-size:13px;font-weight:600;outline:none}

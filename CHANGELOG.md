@@ -5,6 +5,11 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- Hermes Desktop 1.0 on Windows and Linux: the header buttons at the top right (resources, recruit, campaign, settings) and the
+  replay drawer no longer sit under the window's minimise, maximise and close buttons.
+
 ## [0.3.2] - 2026-12-12
 
 ### Fixed

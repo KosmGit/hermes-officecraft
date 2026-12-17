@@ -69,6 +69,9 @@ export const PAGE_CSS = `
 .ux-st-working .ux-sdot{background:var(--ui-accent)}.ux-st-waiting .ux-sdot{background:${ORANGE}}.ux-st-active .ux-sdot{background:${GREEN}}.ux-st-queued .ux-sdot{background:${COOL}}
 /* ---------- header: one row ---------- */
 .ux-top{display:flex;align-items:center;gap:16px;min-height:44px;flex:0 0 auto;min-width:0}
+/* Hermes Desktop 1.0 (Windows, Linux) draws − □ × over the window's top-right corner and publishes their footprint on <html>; when the
+   pane touches that corner the header ends before them (the footprint is measured from the window's edge, the page already pads 16 px of it, keep 8) */
+:root[data-window-controls-end] [data-window-top][data-window-end] .ux-top{padding-inline-end:max(0px, calc(var(--window-controls-right, 0px) - 8px))}
 .ux-brand{display:flex;align-items:center;gap:12px;flex:0 1 auto;min-width:32px}
 .ux-brand .mk{display:grid;place-items:center;flex:0 0 auto;width:32px;height:32px;border-radius:8px;background:var(--ui-accent);color:${ON_ACCENT}}
 .ux-brand h1{margin:0;min-width:0;font-size:17px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--foreground)}

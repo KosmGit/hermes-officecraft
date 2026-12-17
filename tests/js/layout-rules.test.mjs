@@ -190,3 +190,13 @@ test('the project filter dims by edge and weight, not by opacity (the text keeps
   assert.match(SCENE_CSS, /\.oc-lrow\[data-dim\][^{]*\.oc-chip\{[^}]*border-style:dashed/)
   assert.ok(has(rule(PAGE_CSS, '.ux-pjc.dim'), 'border-style', 'dashed'))
 })
+
+test('Hermes Desktop 1.0 draws − □ × over the window\'s top-right corner: a page touching that corner keeps its header buttons and the replay drawer out from under them', () => {
+  // use-touch-titlebar.ts publishes the footprint on <html> (--window-controls-right, --window-native-top, [data-window-controls-end]);
+  // the zone the route mounts in says whether it touches that corner ([data-window-top][data-window-end]).
+  const corner = ':root[data-window-controls-end] [data-window-top][data-window-end]'
+  const head = rule(PAGE_CSS, `${corner} .ux-top`)
+  assert.match(head ?? '', /padding-inline-end:[^;]*var\(--window-controls-right/, 'the header ends before the caption buttons')
+  const drawer = rule(PANEL_CSS, `${corner} .oc-panel.oc-drawer`)
+  assert.match(drawer ?? '', /top:[^;]*var\(--window-native-top/, 'the drawer starts under the caption buttons')
+})
