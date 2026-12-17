@@ -5,6 +5,14 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.3.3] - 2026-12-17
+
+### Changed
+
+- `requires_hermes` is now `>=0.23.0,<2.0.0`: a new Hermes 1.x release no longer refuses the plugin until the range is moved.
+  The ceiling before Hermes 2 stays, since the plugin still reads private core modules
+  ([#2](https://github.com/KosmGit/hermes-officecraft/issues/2)); each new Hermes release is checked against the plugin instead.
+
 ### Fixed
 
 - Hermes Desktop 1.0 on Windows and Linux: the header buttons at the top right (resources, recruit, campaign, settings) and the
