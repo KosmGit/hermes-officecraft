@@ -5,6 +5,13 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- Common room: a bot facing you on a sofa or a stool has its legs down to the floor (on a stool it floated, the seat showing
+  under its torso), and one on a bean bag sits cross-legged on it. One that fell asleep by the shelves keeps its book open on its lap.
+- Common room, bots seen from behind: the arms of a sleeper, a reader or a player stop at the sleeves on the edges of the back
+  (they read as hands clasped behind it), a bot at a table sits on its stool, and hair has strands instead of looking like a cap.
+
 ## [0.3.3] - 2026-12-17
 
 ### Changed

@@ -6,7 +6,9 @@ import { band } from '../../src/scene/color.js'
 import { floorProps } from '../../src/scene/floorprops.js'
 import { FACE_SIZE, STATE_ICONS, STATE_ICON_SIZE, buildBackdrop, buildBase, drawScene, face, layoutScene, normalizeStyle, portrait, setStyle, stateIconCells, toSceneModel, hotspots, fitScale } from '../../src/scene/index.js'
 import * as sceneApi from '../../src/scene/index.js'
-import { PAL } from '../../src/scene/palette.js'
+import { PAL, lookOf } from '../../src/scene/palette.js'
+import { outfitOf } from '../../src/scene/wardrobe.js'
+import { coverOf } from '../../src/scene/poses.js'
 import { BACKDROP_STEP, FRAME_PAD, bleedOf } from '../../src/scene/backdrop.js'
 import { BLADE, BLADE_L, GRASS, LEAF, TOWER, TOWER_HI } from '../../src/scene/outdoor.js'
 import { viewColor } from '../../src/scene/style.js'
@@ -226,6 +228,69 @@ test('postures: only a sleeping bot has the still « zz » (an activity says it 
   assert.equal(wide(spr('idle', 'front', 0, 'sofa')), wide(spr('active', 'front', 0, 'sofa')))
   // the classic sprite never changes
   for (const st of ['idle', 'stale', 'new']) assert.ok(top(agentSprite(agent('echo', st, 'b0'), 'front', 0)) <= -27, `classic ${st} keeps its head`)
+})
+
+test('the common room seen as people sit: legs down to the floor, a book on the lap of who fell asleep reading, no hands on a back', () => {
+  const dy = k => (k >> 9) - 128
+  const dx = k => (k & 511) - 256
+  // as the scene asks: the sofa corner gives its seat kind, a place of the room gives its kind in opt.seat (src/scene/draw.js)
+  const spr = (name, facing, kind, pose, f = 0) => agentSprite(agent(name, 'idle', 'b0'), facing, f, kind === 'sofa' ? 'sofa' : undefined, { art: true, marker: false, pose, seat: kind })
+  const same = (c, d) => c && d && c[0] === d[0] && c[1] === d[1] && c[2] === d[2]
+  const names = ['echo', 'nova', 'atlas', 'pixel', 'orbit', 'quill']
+  for (const name of names) {
+    const O = outfitOf(agent(name, 'idle', 'b0'))
+    // a bot facing us on a sofa or a stool at a table has two legs and two feet, down to the floor of its seat (it used to float on
+    // the stool: the yellow seat under the torso read as a skirt, and on a bean bag the legs were missing)
+    for (const [kind, floor] of [['sofa', 6], ['table', 7]]) {
+      for (const pose of [undefined, 'eat', 'read', 'doze', 'nap']) {
+        if (pose === 'nap' && kind !== 'sofa') continue
+        const s = spr(name, 'front', kind, pose)
+        const low = [...s.m].filter(([k, c]) => dy(k) >= 1 && c !== PAL.outline)   // the outline rings every part: a leg, a shoe
+        assert.ok(low.some(([k, c]) => dy(k) === floor && dx(k) < -1 && !same(c, O.pants)) && low.some(([k, c]) => dy(k) === floor && dx(k) > 0 && !same(c, O.pants)), `${name} ${kind} ${pose}: two feet on the floor (y ${floor})`)
+        assert.ok(low.some(([k, c]) => dy(k) === 2 && dx(k) < -1 && same(c, O.pants)) && low.some(([k, c]) => dy(k) === 2 && dx(k) > 0 && same(c, O.pants)), `${name} ${kind} ${pose}: two shins`)
+        assert.ok(!low.some(([k]) => dy(k) === 2 && (dx(k) === -1 || dx(k) === 0)), `${name} ${kind} ${pose}: the legs are apart (an outline between them)`)
+        assert.ok(Math.max(...low.map(([k]) => dy(k))) === floor, `${name} ${kind} ${pose}: nothing under the floor`)
+      }
+    }
+    // on a bean bag, cross-legged: a lap wider than the torso, a foot at each end, nothing under it (the bag shows)
+    for (const pose of [undefined, 'read', 'doze']) {
+      const s = spr(name, 'front', 'bean', pose)
+      const at = (x, y) => s.m.get(((y + 128) << 9) | (x + 256))
+      for (const x of [-7, -4, 3, 6]) assert.ok(same(at(x, -1), O.pants), `${name} bean ${pose}: the lap at x ${x}`)
+      assert.ok(at(-9, 0) && at(8, 0) && !same(at(-9, 0), O.pants) && !same(at(8, 0), O.pants), `${name} bean ${pose}: a foot at each end`)
+      assert.ok(![...s.m].some(([k, c]) => dy(k) >= 2 && c !== PAL.outline), `${name} bean ${pose}: nothing under the lap, the bag shows`)
+    }
+    // seen from behind on a stool: the seat of the trousers is on the stool (no gap where the stool showed under the torso)
+    const back = spr(name, 'back', 'table', 'eat')
+    for (const y of [-2, -1]) for (const x of [-4, 0, 3]) assert.ok(same(back.m.get(((y + 128) << 9) | (x + 256)), O.pants), `${name} back at a table: hips at (${x}, ${y})`)
+    // asleep on a bean bag, in front of the shelves: the book it was reading lies open on its lap, in the colour it reads in
+    const cover = coverOf(name)
+    assert.ok([...spr(name, 'front', 'bean', 'read').m.values()].some(c => same(c, cover)), `${name}: the book it reads has that cover`)
+    const lap = s => [...s.m].filter(([k, c]) => same(c, cover) && dy(k) >= -9 && dy(k) <= -4).length
+    assert.ok(lap(spr(name, 'front', 'bean', 'doze')) >= 12, `${name}: asleep on a bean bag, a book on the lap`)
+    if (!same(cover, O.body[0]) && !same(cover, O.body[1]) && !same(cover, O.pants)) assert.equal(lap(spr(name, 'front', 'table', 'doze')), 0, `${name}: no book at a table`)
+    // from behind, the arms of who sleeps, reads or plays a console stop at the elbow, out at the sides: nothing light at the waist that reads
+    // as hands clasped behind the back
+    for (const [kind, pose] of [['console', 'doze'], ['console', 'console'], ['bean', 'read'], ['arm', 'doze'], ['sofa', 'nap']]) {
+      for (const f of [0, 1, 5]) {
+        const s = spr(name, 'back', kind, pose, f)
+        const waist = [...s.m].filter(([k, c]) => dy(k) > -11 && dy(k) <= -4 && (same(c, O.sleeve[1]) || same(c, lookOf(name).skin[0])) && !same(c, O.body[0]) && !same(c, O.body[1]))
+        assert.deepEqual(waist.map(([k]) => [dx(k), dy(k)]), [], `${name} back ${pose} (frame ${f}): no arm or hand at the waist`)
+      }
+    }
+  }
+})
+
+test('seen from behind, hair reads as hair (strands below the crown), not as a cap', () => {
+  const dy = k => (k >> 9) - 128
+  for (const name of ['echo', 'nova', 'atlas', 'pixel', 'orbit', 'quill', 'bot1', 'bot4']) {
+    const L = lookOf(name)
+    const O = outfitOf(agent(name, 'idle', 'b0'))
+    if ((O.hair ?? L.style) === 4) continue   // a beanie: a cap is what it is
+    const s = agentSprite(agent(name, 'idle', 'b0'), 'back', 0, 'console', { art: true, marker: false })
+    const hairRows = [...s.m].filter(([k, c]) => dy(k) >= -21 && dy(k) <= -18 && (c[0] === L.hair[1][0] && c[1] === L.hair[1][1] && c[2] === L.hair[1][2]))
+    assert.ok(hairRows.length >= 4, `${name}: strands in the hair below the crown (${hairRows.length})`)
+  }
 })
 
 test('in the scene: jackets on the chairs of « new » agents are not people at rest, and stay in their colours', () => {

@@ -13807,6 +13807,7 @@ function headOf(pose, frame) {
       return { dx: 0, dy: 0, eyes: null };
   }
 }
+var BACK_SLEEVES = Object.freeze(/* @__PURE__ */ new Set(["console", "read", "nap", "doze"]));
 function armsOf(pose, { facing, frame, step = 0, sl, sk, name = "" }) {
   const arms = new Lay();
   const hands = new Lay();
@@ -13832,9 +13833,8 @@ function armsOf(pose, { facing, frame, step = 0, sl, sk, name = "" }) {
         hands.rect(-4, -9 + j, -2, -8 + j, sk[0]).rect(1, -9 + k, 3, -8 + k, sk[0]);
         held2.rect(-3, -8, 2, -6, PAD).set(-2, -7, hx("#e0525a")).set(1, -7, hx("#4d8cff"));
       } else {
-        A(-8, -14, -7, -10);
-        A(6, -14, 7, -10);
-        hands.rect(-9, -9 + j, -7, -8 + j, sk[0]).rect(6, -9 + k, 8, -8 + k, sk[0]);
+        A(-6, -14, -5, -11 + j);
+        A(4, -14, 5, -11 + k);
       }
       break;
     }
@@ -13864,10 +13864,14 @@ function armsOf(pose, { facing, frame, step = 0, sl, sk, name = "" }) {
       break;
     }
     case "read": {
-      const cover = [hx("#3f6fb8"), hx("#b8503f"), hx("#4f8a56"), hx("#8a5aa8"), hx("#c08a2e")][hash(name) % 5];
+      const cover = coverOf(name);
+      if (!front) {
+        A(-6, -14, -5, -11);
+        A(4, -14, 5, -11);
+        break;
+      }
       A(-8, -14, -7, -10);
       A(6, -14, 7, -10);
-      if (!front) break;
       hands.rect(-7, -10, -6, -9, sk[0]).rect(5, -10, 6, -9, sk[0]);
       held2.rect(-6, -15, 5, -9, cover).rect(-5, -14, 4, -10, PAGE).rect(-1, -14, 0, -10, hx("#c9c1a8"));
       if (frame % 12 < 2) held2.rect(1, -14, 3, -13, hx("#ffffff")).rect(2, -13, 4, -11, hx("#e9e4d2"));
@@ -13907,24 +13911,40 @@ function armsOf(pose, { facing, frame, step = 0, sl, sk, name = "" }) {
       break;
     }
     case "nap": {
+      if (!front) {
+        A(-6, -14, -5, -11);
+        A(4, -14, 5, -11);
+        break;
+      }
       A(-7, -13, -6, -9);
       A(5, -13, 6, -9);
-      if (front) hands.rect(-3, -9, 2, -8, sk[0]);
+      hands.rect(-3, -9, 2, -8, sk[0]);
       break;
     }
     case "doze": {
+      if (!front) {
+        A(-6, -14, -5, -11);
+        A(4, -14, 5, -11);
+        break;
+      }
       A(-7, -13, -6, -9);
       A(5, -13, 6, -9);
-      if (front) {
-        A(-6, -10, 5, -9);
-        hands.rect(-4, -9, -2, -8, sk[0]).rect(1, -9, 3, -8, sk[0]);
-      }
+      A(-6, -10, 5, -9);
+      hands.rect(-4, -9, -2, -8, sk[0]).rect(1, -9, 3, -8, sk[0]);
       break;
     }
     default:
       break;
   }
   return { arms, hands, held: held2 };
+}
+var coverOf = (name) => [hx("#3f6fb8"), hx("#b8503f"), hx("#4f8a56"), hx("#8a5aa8"), hx("#c08a2e")][hash(name) % 5];
+function lapBook(name) {
+  const c = coverOf(name);
+  const l = new Lay().rect(-4, -8, 3, -6, c);
+  l.rect(-1, -8, 0, -6, mulc(c, 0.7));
+  l.rect(-4, -5, -2, -5, PAGE).rect(1, -5, 3, -5, PAGE);
+  return l;
 }
 function blanket(name, facing = "front") {
   if (facing === "back") return null;
@@ -13935,6 +13955,7 @@ function blanket(name, facing = "front") {
 }
 
 // src/scene/agent.js
+var SEAT_FLOOR = Object.freeze({ sofa: 6, table: 7 });
 var GREY_STATES = /* @__PURE__ */ new Set(["new", "stale", "unknown"]);
 function agentSprite(a, facing, frame, seatKind, opt = {}) {
   const art = !!opt.art;
@@ -13960,9 +13981,19 @@ function agentSprite(a, facing, frame, seatKind, opt = {}) {
   const hr = L.hair;
   const style = O.hair ?? L.style;
   const yb = (y) => y + (y < -12 ? bob : 0);
-  if (seatKind === "sofa") {
+  const seat = seatKind || opt.seat;
+  const floor = art && !up && facing === "front" ? SEAT_FLOOR[seat] : void 0;
+  if (art && !up && facing === "front" && seat === "bean") {
+    s.add(new Lay().rect(-8, -3, 7, 0, O.pants));
+    s.add(new Lay().rect(-9, -1, -8, 0, hx("#2a2a30")).rect(7, -1, 8, 0, hx("#2a2a30")), false);
+  } else if (floor) {
+    s.add(new Lay().rect(-5, -5, 4, -1, O.pants).rect(-5, 0, -2, floor - 1, O.pants).rect(1, 0, 4, floor - 1, O.pants));
+    s.add(new Lay().rect(-6, floor, -2, floor, hx("#2a2a30")).rect(1, floor, 5, floor, hx("#2a2a30")), false);
+  } else if (seatKind === "sofa") {
     s.add(new Lay().rect(-5, -5, 4, -1, O.pants).rect(-6, 0, -2, 1, O.pants).rect(1, 0, 5, 1, O.pants));
     s.add(new Lay().rect(-7, 2, -3, 3, hx("#2a2a30")).rect(1, 2, 5, 3, hx("#2a2a30")));
+  } else if (art && !up && facing === "back" && seat === "table") {
+    s.add(new Lay().rect(-6, -3, 5, -1, O.pants));
   }
   const torso = new Lay();
   for (let y = -16; y <= -4; y++) {
@@ -14025,10 +14056,11 @@ function agentSprite(a, facing, frame, seatKind, opt = {}) {
     arms.rect(-8, -14, -7, -7, sl[1]).rect(6, -14, 7, -7, sl[1]);
     hands.rect(-8, -6, -7, -5, sk[0]).rect(6, -6, 7, -5, sk[0]);
   }
-  s.add(arms);
+  s.add(arms, pose && facing === "back" && BACK_SLEEVES.has(pose) ? false : void 0);
   s.add(hands);
   if (held2) s.add(held2);
   if (pose === "nap" && facing !== "back") s.add(blanket(a.name, facing));
+  if (sleeping && seat === "bean" && facing === "front") s.add(lapBook(a.name));
   const cx = 0 + hxo;
   const head = new Lay().ell(cx - 0.5, hy, 5.6, 5.2, sk[0]).shade((x, y) => x >= cx + 3 && y >= hy - 1 ? sk[1] : null);
   s.add(head);
@@ -14048,6 +14080,7 @@ function agentSprite(a, facing, frame, seatKind, opt = {}) {
     if (style === 4) hair.rect(cx - 5, hy + 1, cx + 4, hy + 3, c0);
   }
   hair.shade((x, y) => (x + y & 3) === 0 && y <= hy - 3 ? hr[1] : null);
+  if (art && facing === "back" && style !== 4) hair.shade((x, y) => y > hy - 3 && ((x - Math.round(cx)) % 3 + 3) % 3 === 1 ? hr[1] : null);
   if (art) hair.shade((x, y) => x < cx && !hair.has(x - 1, y) && y <= hy + 1 ? mixc(mulc(c0, 1.55), [255, 240, 215], 0.14) : null);
   s.add(hair);
   s.add(headGear({ ...O, glasses: null }, facing, cx, hy));
@@ -14144,7 +14177,7 @@ function agentSpriteKept(a, facing, frame, seatKind, opt = {}) {
   const st = a.state;
   const pose = art && st !== "new" && opt.pose && (opt.pose === "walk" || st === "idle" || st === "queued") ? opt.pose : null;
   const phase = (frame % 84 + 84) % 84 % framePeriod(st, pose);
-  const key = `${a.name}|${st}|${a.sleepy ? 1 : 0}|${roleOf(a).role || ""}|${facing}|${seatKind || ""}|${art ? 1 : 0}|${opt.marker === false ? 0 : 1}|${pose || ""}|${pose ? opt.step || 0 : 0}|${phase}`;
+  const key = `${a.name}|${st}|${a.sleepy ? 1 : 0}|${roleOf(a).role || ""}|${facing}|${seatKind || ""}|${art ? 1 : 0}|${opt.marker === false ? 0 : 1}|${pose || ""}|${pose ? opt.step || 0 : 0}|${art ? opt.seat || "" : ""}|${phase}`;
   const have = KEPT.get(key);
   if (have) {
     KEPT.delete(key);
@@ -15997,9 +16030,9 @@ function drawScene(layout2, base, model, frame = 0, opts = null) {
     for (let i = 0; i < 4; i++) px.line(pts[i], pts[(i + 1) % 4], c);
   };
   let lastSprite = null;
-  const spriteAt = (a, x, y, z, facing, kind, wash = false, pose = null, step = 0) => {
+  const spriteAt = (a, x, y, z, facing, kind, wash = false, pose = null, step = 0, seat = null) => {
     const [ax, ay] = P(x, y, z);
-    const spr = agentSpriteKept(a, facing, frame, kind, pose && sprOpt ? { ...sprOpt, pose, step } : sprOpt);
+    const spr = agentSpriteKept(a, facing, frame, kind, (pose || seat) && sprOpt ? { ...sprOpt, ...pose ? { pose, step } : {}, ...seat ? { seat } : {} } : sprOpt);
     const X0 = Math.round(ax);
     const Y0 = Math.round(ay);
     lastSprite = { spr, X0, Y0 };
@@ -16225,7 +16258,7 @@ function drawScene(layout2, base, model, frame = 0, opts = null) {
       const hung = rimmed && art && a?.state === "new";
       if (a) {
         if (a.name === selected) ring(sp.x, sp.y, a.state);
-        if (!hung) spriteAt(a, sp.x, sp.y, sp.z, sp.facing, void 0, washHall(a), pose);
+        if (!hung) spriteAt(a, sp.x, sp.y, sp.z, sp.facing, void 0, washHall(a), pose, 0, sp.kind);
       }
       if (rimmed) box(px, sp.x - 0.35, sp.y + 0.25, 0, 0.7, 0.18, 15, cush);
       if (hung) spriteAt(a, sp.x, sp.y + 0.3, 9, "back", void 0, washHall(a));

@@ -11,13 +11,15 @@ const src = f => readFileSync(new URL(`../../src/${f}`, import.meta.url), 'utf8'
 {
 /* The checksums were taken with the code before the buffer was reused (the plain call of drawScene, five frames of each scene, day and night). */
 const GOLD = {
-  'small-day': '03ac8523ff870488b8e909d0a281c86c9eb6b7e0',   // retaken when the whiteboards got the colour of their project's rug, then when a team of 3 got a fourth place (one more corner)
-  'small-night': '499d4097e0159be558c44acb790d8925ae0a998b',
+  'small-day': '98a2b85d5a42170a408734ea945021114b84bc9b',   // retaken when the whiteboards got the colour of their project's rug, then when a team of 3 got a fourth place (one more corner)
+  'small-night': '68bce67c0b64f190cc48c98d73370c82e55901c6',
   // retaken when the common room got its poses and its corners, when the whiteboards got their colour, then when the cabinet of a decor given
   // without medals showed its trophies again (it was empty), and when the season's tree went behind your desk (it stands behind it: the desk's
-  // papers and its red flag are no longer under the tree's pot, 85 pixels), and when a bot seen from behind stopped showing its folded arms
-  'busy-day': '88b85e5554294af327b18f358e869efbe834df55',
-  'busy-night': '35ddcd951e84ff6a0079c2c7362b8db9f6983884',
+  // papers and its red flag are no longer under the tree's pot, 85 pixels), and when a bot seen from behind stopped showing its folded arms,
+  // and when the common room got its legs (sofa, stools, bean bags), sleeves on a back, a book on the lap of who sleeps by the shelves and
+  // strands in the hair seen from behind (small-* too: the small office rests on the sofa)
+  'busy-day': '5ab584e38cc92ca47838af756ee71611ac80423f',
+  'busy-night': 'ca9a678dbaa7f1fe5dcf4f005a75d220b999b85b',
   'empty-day': '73c7e04fe85166e710cc423042e06ecee5761673',
   'empty-night': '7d7c617742846f848aeab2f9639e806544e397a1'
 }

@@ -148,9 +148,9 @@ export function drawScene(layout, base, model, frame = 0, opts = null) {
     for (let i = 0; i < 4; i++) px.line(pts[i], pts[(i + 1) % 4], c)
   }
   let lastSprite = null   // the sprite the last spriteAt put down: drawWalker keeps its pixels (see `shown`)
-  const spriteAt = (a, x, y, z, facing, kind, wash = false, pose = null, step = 0) => {
+  const spriteAt = (a, x, y, z, facing, kind, wash = false, pose = null, step = 0, seat = null) => {
     const [ax, ay] = P(x, y, z)
-    const spr = agentSpriteKept(a, facing, frame, kind, pose && sprOpt ? { ...sprOpt, pose, step } : sprOpt)
+    const spr = agentSpriteKept(a, facing, frame, kind, (pose || seat) && sprOpt ? { ...sprOpt, ...(pose ? { pose, step } : {}), ...(seat ? { seat } : {}) } : sprOpt)
     const X0 = Math.round(ax)
     const Y0 = Math.round(ay)
     lastSprite = { spr, X0, Y0 }
@@ -375,7 +375,7 @@ export function drawScene(layout, base, model, frame = 0, opts = null) {
       const hung = rimmed && art && a?.state === 'new'
       if (a) {
         if (a.name === selected) ring(sp.x, sp.y, a.state)
-        if (!hung) spriteAt(a, sp.x, sp.y, sp.z, sp.facing, undefined, washHall(a), pose)
+        if (!hung) spriteAt(a, sp.x, sp.y, sp.z, sp.facing, undefined, washHall(a), pose, 0, sp.kind)   // the kind of seat: the legs, a book on a bean bag
       }
       if (rimmed) box(px, sp.x - 0.35, sp.y + 0.25, 0, 0.7, 0.18, 15, cush)
       if (hung) spriteAt(a, sp.x, sp.y + 0.3, 9, 'back', undefined, washHall(a))

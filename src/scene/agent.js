@@ -10,8 +10,12 @@ import { E, hx, mixc, mulc } from './color.js'
 import { SEAT_Z } from './constants.js'
 import { Lay, Spr } from './raster.js'
 import { PAL, lookOf } from './palette.js'
-import { SLEEP_POSES, STANDING, armsOf, blanket, headOf } from './poses.js'
+import { BACK_SLEEVES, SLEEP_POSES, STANDING, armsOf, blanket, headOf, lapBook } from './poses.js'
 import { headGear, outfitOf, roleOf, torsoExtras } from './wardrobe.js'
+
+/** Where the feet are, in art pixels under the seat, for the seats where a bot faces us with its legs hanging: on the floor, for a sofa and a
+ *  stool (the spots' `z`, src/scene/lounge.js). A bean bag is sat on cross-legged (agentSprite). */
+const SEAT_FLOOR = Object.freeze({ sofa: 6, table: 7 })
 
 /** States drawn desaturated (nothing live to show). */
 export const GREY_STATES = new Set(['new', 'stale', 'unknown'])
@@ -46,9 +50,23 @@ export function agentSprite(a, facing, frame, seatKind, opt = {}) {
   const hr = L.hair
   const style = O.hair ?? L.style
   const yb = y => y + (y < -12 ? bob : 0)
-  if (seatKind === 'sofa') {
+  const seat = seatKind || opt.seat   // opt.seat: the kind of place of the common room (src/scene/lounge.js) the bot sits on
+  const floor = art && !up && facing === 'front' ? SEAT_FLOOR[seat] : undefined
+  if (art && !up && facing === 'front' && seat === 'bean') {
+    // on a bean bag, cross-legged: the knees out wider than the torso, a foot at each end, and the bag shows under it (legs hanging down to the
+    // floor hid the bag: the bot looked as if it stood in front of it)
+    s.add(new Lay().rect(-8, -3, 7, 0, O.pants))
+    s.add(new Lay().rect(-9, -1, -8, 0, hx('#2a2a30')).rect(7, -1, 8, 0, hx('#2a2a30')), false)
+  } else if (floor) {
+    // facing us on a sofa, a stool or a bean bag: the thighs on the seat, two shins apart down to the floor, a shoe on it (on a stool the bot
+    // floated, its seat under the torso like a skirt; on a bean bag it had no legs)
+    s.add(new Lay().rect(-5, -5, 4, -1, O.pants).rect(-5, 0, -2, floor - 1, O.pants).rect(1, 0, 4, floor - 1, O.pants))
+    s.add(new Lay().rect(-6, floor, -2, floor, hx('#2a2a30')).rect(1, floor, 5, floor, hx('#2a2a30')), false)   // dark already: an outline would eat the shins
+  } else if (seatKind === 'sofa') {
     s.add(new Lay().rect(-5, -5, 4, -1, O.pants).rect(-6, 0, -2, 1, O.pants).rect(1, 0, 5, 1, O.pants))
     s.add(new Lay().rect(-7, 2, -3, 3, hx('#2a2a30')).rect(1, 2, 5, 3, hx('#2a2a30')))
+  } else if (art && !up && facing === 'back' && seat === 'table') {
+    s.add(new Lay().rect(-6, -3, 5, -1, O.pants))   // from behind on a stool: the seat of the trousers on it (the legs go under the table)
   }
   // torso
   const torso = new Lay()
@@ -112,10 +130,11 @@ export function agentSprite(a, facing, frame, seatKind, opt = {}) {
     arms.rect(-8, -14, -7, -7, sl[1]).rect(6, -14, 7, -7, sl[1])
     hands.rect(-8, -6, -7, -5, sk[0]).rect(6, -6, 7, -5, sk[0])
   }
-  s.add(arms)
+  s.add(arms, pose && facing === 'back' && BACK_SLEEVES.has(pose) ? false : undefined)
   s.add(hands)
   if (held) s.add(held)
   if (pose === 'nap' && facing !== 'back') s.add(blanket(a.name, facing))
+  if (sleeping && seat === 'bean' && facing === 'front') s.add(lapBook(a.name))   // it fell asleep reading, in front of the shelves
   // head
   const cx = 0 + hxo
   const head = new Lay().ell(cx - 0.5, hy, 5.6, 5.2, sk[0]).shade((x, y) => (x >= cx + 3 && y >= hy - 1 ? sk[1] : null))
@@ -136,6 +155,8 @@ export function agentSprite(a, facing, frame, seatKind, opt = {}) {
     if (style === 4) hair.rect(cx - 5, hy + 1, cx + 4, hy + 3, c0)
   }
   hair.shade((x, y) => (((x + y) & 3) === 0 && y <= hy - 3 ? hr[1] : null))
+  // from behind, strands down to the nape: a smooth dome of one colour read as a cap
+  if (art && facing === 'back' && style !== 4) hair.shade((x, y) => (y > hy - 3 && (((x - Math.round(cx)) % 3) + 3) % 3 === 1 ? hr[1] : null))
   // a lit edge on the hair, on the side of the glazing: a dark head does not melt into a dark screen or a dark chair
   if (art) hair.shade((x, y) => (x < cx && !hair.has(x - 1, y) && y <= hy + 1 ? mixc(mulc(c0, 1.55), [255, 240, 215], 0.14) : null))
   s.add(hair)
@@ -259,7 +280,7 @@ export function agentSpriteKept(a, facing, frame, seatKind, opt = {}) {
   const st = a.state
   const pose = art && st !== 'new' && opt.pose && (opt.pose === 'walk' || st === 'idle' || st === 'queued') ? opt.pose : null
   const phase = ((frame % 84) + 84) % 84 % framePeriod(st, pose)
-  const key = `${a.name}|${st}|${a.sleepy ? 1 : 0}|${roleOf(a).role || ''}|${facing}|${seatKind || ''}|${art ? 1 : 0}|${opt.marker === false ? 0 : 1}|${pose || ''}|${pose ? opt.step || 0 : 0}|${phase}`
+  const key = `${a.name}|${st}|${a.sleepy ? 1 : 0}|${roleOf(a).role || ''}|${facing}|${seatKind || ''}|${art ? 1 : 0}|${opt.marker === false ? 0 : 1}|${pose || ''}|${pose ? opt.step || 0 : 0}|${art ? opt.seat || '' : ''}|${phase}`
   const have = KEPT.get(key)
   if (have) { KEPT.delete(key); KEPT.set(key, have); return have }   // the most recently used goes last
   const spr = agentSprite(a, facing, frame, seatKind, opt)
