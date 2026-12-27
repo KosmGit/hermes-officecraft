@@ -5,6 +5,8 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.3.4] - 2026-12-27
+
 ### Fixed
 
 - Common room: a bot facing you on a sofa or a stool has its legs down to the floor (on a stool it floated, the seat showing
